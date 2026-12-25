@@ -2,6 +2,7 @@ package com.kuroget.app
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
@@ -15,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
 import android.webkit.WebChromeClient
@@ -22,6 +24,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -29,6 +33,7 @@ import androidx.webkit.WebViewAssetLoader
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,14 +51,21 @@ import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var webView: WebView
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var webView: WebView? = null
+    private var engineReady = false
+    private var engineInitError: String? = null
+    private var pendingSharedText: String? = null
+    private var lastDetectedClipboard: String? = null
+
+    private val errorHandler = CoroutineExceptionHandler { _, throwable ->
+        engineInitError = "${throwable.javaClass.simpleName}: ${throwable.message}"
+        Log.e("KuroGet", "Background error", throwable)
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + errorHandler)
     private val prefs by lazy { getSharedPreferences("kuroget_prefs", Context.MODE_PRIVATE) }
     private val downloadMeta = ConcurrentHashMap<String, DownloadTask>()
     private val cancelledIds = ConcurrentHashMap.newKeySet<String>()
-    private var engineReady = false
-    private var pendingSharedText: String? = null
-    private var lastDetectedClipboard: String? = null
 
     data class DownloadTask(
         val id: String,
@@ -68,58 +80,86 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        window.statusBarColor = Color.parseColor("#050505")
-        window.navigationBarColor = Color.parseColor("#050505")
+        try {
+            window.statusBarColor = Color.parseColor("#050505")
+            window.navigationBarColor = Color.parseColor("#050505")
 
-        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                ActivityCompat.requestPermissions(
-                    this,
-                    arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
-                    101
-                )
-            }
-        }
-
-        val assetLoader = WebViewAssetLoader.Builder()
-            .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
-            .build()
-
-        webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#050505"))
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = false
-            settings.useWideViewPort = true
-            settings.loadWithOverviewMode = true
-            webChromeClient = WebChromeClient()
-            webViewClient = object : WebViewClient() {
-                override fun shouldInterceptRequest(
-                    view: WebView,
-                    request: WebResourceRequest
-                ): WebResourceResponse? {
-                    return assetLoader.shouldInterceptRequest(request.url)
+            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    != PackageManager.PERMISSION_GRANTED
+                ) {
+                    ActivityCompat.requestPermissions(
+                        this,
+                        arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                        101
+                    )
                 }
+            }
 
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    super.onPageFinished(view, url)
-                    pendingSharedText?.let {
-                        sendSharedUrlToJs(it)
-                        pendingSharedText = null
+            val assetLoader = WebViewAssetLoader.Builder()
+                .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
+                .build()
+
+            val wv = WebView(this).apply {
+                setBackgroundColor(Color.parseColor("#050505"))
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = false
+                settings.useWideViewPort = true
+                settings.loadWithOverviewMode = true
+                webChromeClient = WebChromeClient()
+                webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(
+                        view: WebView,
+                        request: WebResourceRequest
+                    ): WebResourceResponse? {
+                        return assetLoader.shouldInterceptRequest(request.url)
                     }
-                    checkClipboardForUrl()
+
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        pendingSharedText?.let {
+                            sendSharedUrlToJs(it)
+                            pendingSharedText = null
+                        }
+                        checkClipboardForUrl()
+                    }
+                }
+                addJavascriptInterface(AndroidBridge(), "AndroidBridge")
+            }
+
+            webView = wv
+            setContentView(wv)
+            wv.loadUrl("https://appassets.androidplatform.net/index.html")
+
+            handleIncomingIntent(intent)
+            initEngineAndAutoUpdate()
+        } catch (t: Throwable) {
+            showCrashScreen(t)
+        }
+    }
+
+    private fun showCrashScreen(t: Throwable) {
+        val errorText = "KuroGet Startup Error (Tap to copy):\n\n${t.stackTraceToString()}"
+        val tv = TextView(this).apply {
+            text = errorText
+            setTextColor(Color.parseColor("#00E5FF"))
+            setBackgroundColor(Color.parseColor("#050505"))
+            setPadding(40, 80, 40, 80)
+            textSize = 13f
+            setOnClickListener {
+                try {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("KuroGet Error", errorText))
+                } catch (_: Throwable) {
                 }
             }
-            addJavascriptInterface(AndroidBridge(), "AndroidBridge")
         }
-
-        setContentView(webView)
-        webView.loadUrl("https://appassets.androidplatform.net/index.html")
-
-        handleIncomingIntent(intent)
-        initEngineAndAutoUpdate()
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.parseColor("#050505"))
+            addView(tv)
+        }
+        setContentView(scroll)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -133,13 +173,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
-            val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
-            if (::webView.isInitialized && webView.progress == 100) {
-                sendSharedUrlToJs(shared)
-            } else {
-                pendingSharedText = shared
+        try {
+            if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+                val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+                val wv = webView
+                if (wv != null && wv.progress == 100) {
+                    sendSharedUrlToJs(shared)
+                } else {
+                    pendingSharedText = shared
+                }
             }
+        } catch (_: Throwable) {
         }
     }
 
@@ -158,18 +202,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun readClipboard(): String {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = cm.primaryClip ?: return ""
-        if (clip.itemCount == 0) return ""
-        return clip.getItemAt(0).coerceToText(this)?.toString() ?: ""
+        return try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
+            val clip = cm.primaryClip ?: return ""
+            if (clip.itemCount == 0) return ""
+            clip.getItemAt(0)?.coerceToText(this)?.toString() ?: ""
+        } catch (_: Throwable) {
+            ""
+        }
     }
 
     private fun initEngineAndAutoUpdate() {
         scope.launch {
+            delay(1200)
             try {
                 YoutubeDL.getInstance().init(applicationContext)
                 FFmpeg.getInstance().init(applicationContext)
                 engineReady = true
+                engineInitError = null
 
                 val autoUpdate = prefs.getBoolean("auto_update", true)
                 val lastUpdate = prefs.getLong("last_update_ms", 0L)
@@ -177,7 +227,9 @@ class MainActivity : AppCompatActivity() {
                 if (autoUpdate && hoursSince >= 24) {
                     runEngineUpdate(notifyUi = false)
                 }
-            } catch (_: Exception) {
+            } catch (t: Throwable) {
+                engineInitError = "${t.javaClass.simpleName}: ${t.message}"
+                Log.e("KuroGet", "Engine init failed", t)
             }
         }
     }
@@ -192,24 +244,29 @@ class MainActivity : AppCompatActivity() {
             if (notifyUi) {
                 callJs("window.KuroBridge && window.KuroBridge.onEngineUpdateResult(true, ${JSONObject.quote(version)}, ${JSONObject.quote(iso)})")
             }
-        } catch (e: Exception) {
+        } catch (t: Throwable) {
             if (notifyUi) {
-                callJs("window.KuroBridge && window.KuroBridge.onEngineUpdateResult(false, ${JSONObject.quote(e.message ?: "Update failed")}, ${JSONObject.quote(formatIso(System.currentTimeMillis()))})")
+                callJs("window.KuroBridge && window.KuroBridge.onEngineUpdateResult(false, ${JSONObject.quote(t.message ?: "Update failed")}, ${JSONObject.quote(formatIso(System.currentTimeMillis()))})")
             }
         }
     }
 
     private fun isOnWifi(): Boolean {
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val net = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(net) ?: return false
-        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun callJs(script: String) {
         runOnUiThread {
-            if (::webView.isInitialized) {
-                webView.evaluateJavascript(script, null)
+            try {
+                webView?.evaluateJavascript(script, null)
+            } catch (_: Throwable) {
             }
         }
     }
@@ -271,6 +328,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun executeDownload(task: DownloadTask, allowAutoRetry: Boolean) {
+        if (!engineReady) {
+            callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote(engineInitError ?: "Engine is still starting, try again in 5s.")}, false)")
+            return
+        }
+
         if (prefs.getBoolean("wifi_only", false) && !isOnWifi()) {
             callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote("Wi-Fi Only mode is enabled in Settings.")}, false)")
             return
@@ -326,7 +388,7 @@ class MainActivity : AppCompatActivity() {
                 tempDir.deleteRecursively()
                 callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote("File not found after download.")}, false)")
             }
-        } catch (e: Exception) {
+        } catch (t: Throwable) {
             tempDir.deleteRecursively()
             if (cancelledIds.remove(task.id)) return
 
@@ -335,7 +397,7 @@ class MainActivity : AppCompatActivity() {
                 runEngineUpdate(notifyUi = false)
                 executeDownload(task, allowAutoRetry = false)
             } else {
-                callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote(e.message ?: "Download failed")}, false)")
+                callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote(t.message ?: "Download failed")}, false)")
             }
         }
     }
@@ -346,9 +408,13 @@ class MainActivity : AppCompatActivity() {
         fun fetchMediaInfo(cleanUrl: String) {
             scope.launch {
                 var waits = 0
-                while (!engineReady && waits < 30) {
+                while (!engineReady && engineInitError == null && waits < 35) {
                     delay(300)
                     waits++
+                }
+                if (!engineReady) {
+                    callJs("window.KuroBridge && window.KuroBridge.onMediaInfoError(${JSONObject.quote(engineInitError ?: "Engine failed to initialize")})")
+                    return@launch
                 }
                 try {
                     val info = YoutubeDL.getInstance().getInfo(cleanUrl)
@@ -362,8 +428,8 @@ class MainActivity : AppCompatActivity() {
                         put("platform", info.extractor ?: "Direct")
                     }
                     callJs("window.KuroBridge && window.KuroBridge.onMediaInfoResult(${JSONObject.quote(json.toString())})")
-                } catch (e: Exception) {
-                    callJs("window.KuroBridge && window.KuroBridge.onMediaInfoError(${JSONObject.quote(e.message ?: "Could not fetch media info")})")
+                } catch (t: Throwable) {
+                    callJs("window.KuroBridge && window.KuroBridge.onMediaInfoError(${JSONObject.quote(t.message ?: "Could not fetch media info")})")
                 }
             }
         }
@@ -388,7 +454,10 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun cancelDownload(downloadId: String) {
             cancelledIds.add(downloadId)
-            YoutubeDL.getInstance().destroyProcessById(downloadId)
+            try {
+                YoutubeDL.getInstance().destroyProcessById(downloadId)
+            } catch (_: Throwable) {
+            }
         }
 
         @JavascriptInterface
@@ -410,7 +479,7 @@ class MainActivity : AppCompatActivity() {
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     startActivity(Intent.createChooser(intent, "Open with"))
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                 }
             }
         }
@@ -426,7 +495,7 @@ class MainActivity : AppCompatActivity() {
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     startActivity(Intent.createChooser(intent, "Share media"))
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                 }
             }
         }
@@ -437,14 +506,13 @@ class MainActivity : AppCompatActivity() {
                 try {
                     val intent = Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)
                     startActivity(intent)
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                 }
             }
         }
 
         @JavascriptInterface
         fun showRewardedAd(purpose: String, tierId: String) {
-            // Phase 4: Replace this test delay with AppLovin MAX / Unity Ads / Start.io SDK
             scope.launch {
                 delay(1500)
                 callJs("window.KuroBridge && window.KuroBridge.onRewardedAdComplete(${JSONObject.quote(purpose)}, ${JSONObject.quote(tierId)}, true)")
@@ -453,7 +521,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun showInterstitialAd() {
-            // Phase 4: Trigger Interstitial Ad SDK here
+            // Phase 4: Ad SDK hook
         }
 
         @JavascriptInterface
