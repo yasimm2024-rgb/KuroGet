@@ -22,7 +22,7 @@ jobs:
         run: |
           mkdir -p android/app/src/main/assets
           if [ -f "package.json" ]; then
-            npm install
+            npm install --legacy-peer-deps
             npx vite build --base=./ || npm run build
             if [ -d "dist" ]; then
               cp -r dist/* android/app/src/main/assets/
