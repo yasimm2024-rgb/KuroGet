@@ -2829,6 +2829,10 @@
             <button type="button" class="toggle" id="toggle-wifi-only" role="switch" aria-checked="false" aria-label="Toggle Wi-Fi only downloads"></button>
           </div>
           <div class="settings-row">
+            <div class="settings-copy"><p class="settings-title">Sound Effects</p></div>
+            <button type="button" class="toggle" id="toggle-sound-effects" role="switch" aria-checked="true" aria-label="Toggle subtle UI and completion sound effects"></button>
+          </div>
+          <div class="settings-row">
             <div class="settings-copy"><p class="settings-title">Accent Theme</p></div>
             <div class="accent-swatches" role="radiogroup" aria-label="Accent color theme">
               <button type="button" class="accent-swatch is-active" data-accent-choice="cyan" role="radio" aria-checked="true" aria-label="Electric Cyan">
@@ -3209,6 +3213,84 @@
         }
       }
 
+      var SFX_PROFILES = {
+        click: {
+          gain: 0.036,
+          notes: [{ fromHz: 680, toHz: 420, startMs: 0, durationMs: 36, type: 'sine' }]
+        },
+        complete: {
+          gain: 0.072,
+          notes: [
+            { fromHz: 1046.5, toHz: 1046.5, startMs: 0, durationMs: 180, type: 'sine' },
+            { fromHz: 1318.5, toHz: 1318.5, startMs: 85, durationMs: 260, type: 'sine' }
+          ]
+        },
+        unlock: {
+          gain: 0.068,
+          notes: [
+            { fromHz: 784, toHz: 784, startMs: 0, durationMs: 130, type: 'sine' },
+            { fromHz: 987.77, toHz: 987.77, startMs: 70, durationMs: 150, type: 'sine' },
+            { fromHz: 1174.66, toHz: 1174.66, startMs: 140, durationMs: 240, type: 'sine' }
+          ]
+        }
+      };
+
+      function getSfxProfile(type) {
+        return SFX_PROFILES[type] || null;
+      }
+
+      function shouldPlaySfx(s, type) {
+        if (!getSfxProfile(type)) return false;
+        return !s || s.soundEffects !== false;
+      }
+
+      var sharedSfxCtx = null;
+
+      function getSfxContext() {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        if (!sharedSfxCtx) sharedSfxCtx = new Ctx();
+        if (sharedSfxCtx.state === 'suspended' && typeof sharedSfxCtx.resume === 'function') {
+          sharedSfxCtx.resume().catch(function () {});
+        }
+        return sharedSfxCtx;
+      }
+
+      function playSfx(type, force) {
+        try {
+          if (!force && !shouldPlaySfx(state, type)) return;
+          var profile = getSfxProfile(type);
+          if (!profile) return;
+          if (isNativeBridge() && typeof window.AndroidBridge.playSound === 'function') {
+            window.AndroidBridge.playSound(type);
+            return;
+          }
+          var ctx = getSfxContext();
+          if (!ctx) return;
+          var now = ctx.currentTime;
+          profile.notes.forEach(function (note) {
+            var osc = ctx.createOscillator();
+            var gain = ctx.createGain();
+            var t0 = now + (note.startMs / 1000);
+            var dur = note.durationMs / 1000;
+            osc.type = note.type || 'sine';
+            osc.frequency.setValueAtTime(note.fromHz, t0);
+            if (note.toHz && note.toHz !== note.fromHz) {
+              osc.frequency.exponentialRampToValueAtTime(note.toHz, t0 + dur);
+            }
+            gain.gain.setValueAtTime(0.0001, t0);
+            gain.gain.linearRampToValueAtTime(profile.gain, t0 + 0.006);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(t0);
+            osc.stop(t0 + dur + 0.02);
+          });
+        } catch (err) {
+          // Ignore unsupported audio environments
+        }
+      }
+
       /* ===================================================================
          2. PURE HELPERS (URLS, STORAGE BREAKDOWN, FOLDERS, WAVEFORM)
          ===================================================================== */
@@ -3445,6 +3527,7 @@
           accentTheme: 'cyan',
           autoUpdate: true,
           wifiOnly: false,
+          soundEffects: true,
           notifyDownloads: true,
           notifyDailyReset: false,
           notifyPassPromos: true,
@@ -3947,6 +4030,7 @@
         toggleAutoUpdate: document.getElementById('toggle-auto-update'),
         selectDefaultQuality: document.getElementById('select-default-quality'),
         toggleWifiOnly: document.getElementById('toggle-wifi-only'),
+        toggleSoundEffects: document.getElementById('toggle-sound-effects'),
         toggleNotifyDownloads: document.getElementById('toggle-notify-downloads'),
         toggleNotifyDailyReset: document.getElementById('toggle-notify-daily-reset'),
         toggleNotifyPassPromos: document.getElementById('toggle-notify-pass-promos'),
@@ -5392,6 +5476,7 @@
         applyAccentTheme(accent);
         dom.toggleAutoUpdate.setAttribute('aria-checked', state.autoUpdate ? 'true' : 'false');
         dom.toggleWifiOnly.setAttribute('aria-checked', state.wifiOnly ? 'true' : 'false');
+        if (dom.toggleSoundEffects) dom.toggleSoundEffects.setAttribute('aria-checked', state.soundEffects !== false ? 'true' : 'false');
         if (dom.toggleNotifyDownloads) dom.toggleNotifyDownloads.setAttribute('aria-checked', state.notifyDownloads !== false ? 'true' : 'false');
         if (dom.toggleNotifyDailyReset) dom.toggleNotifyDailyReset.setAttribute('aria-checked', state.notifyDailyReset ? 'true' : 'false');
         if (dom.toggleNotifyPassPromos) dom.toggleNotifyPassPromos.setAttribute('aria-checked', state.notifyPassPromos !== false ? 'true' : 'false');
@@ -5707,6 +5792,7 @@
           }
           saveState();
           triggerHaptic();
+          playSfx('complete');
           emitDownloadNotification('completed', state.history[0]);
           renderDownloads(); renderHomeActiveCard(); renderHomeRecentSaves(); renderHomeTip(); renderDownloadsPassStrip(); renderHeaderStats(); renderStorageBreakdown();
           showToast('Saved to Downloads/KuroGet', 'success');
@@ -5731,6 +5817,7 @@
             enforceMidnightReset();
             state.bonusDownloadsToday = (state.bonusDownloadsToday || 0) + BOOST_AMOUNT;
             saveState(); renderAll();
+            playSfx('unlock');
             showToast('+' + BOOST_AMOUNT + ' downloads unlocked', 'success');
             return;
           }
@@ -5749,6 +5836,7 @@
               if (alertAt > 0) callNative('schedulePassExpiryAlert', tierId, alertAt);
             }
             renderAll();
+            playSfx('unlock');
             showToast(tier.name + ' Plan activated', 'success');
           } else {
             state.passAdProgress[tierId] = nextCount;
@@ -6199,6 +6287,28 @@
         } catch (err) {}
       }
 
+      if (dom.toggleSoundEffects) {
+        dom.toggleSoundEffects.addEventListener('click', function () {
+          triggerHaptic();
+          state.soundEffects = state.soundEffects === false;
+          saveState();
+          renderSettings();
+          if (state.soundEffects) playSfx('complete', true);
+          showToast('Sound effects ' + (state.soundEffects ? 'enabled' : 'muted'), 'default');
+        });
+      }
+
+      if (typeof document.addEventListener === 'function') {
+        document.addEventListener('click', function (e) {
+          var target = e.target;
+          if (!target || typeof target.closest !== 'function') return;
+          var btn = target.closest('button');
+          if (!btn || btn.disabled) return;
+          if (btn.id === 'toggle-sound-effects') return;
+          playSfx('click');
+        }, true);
+      }
+
       window.addEventListener('focus', probeClipboardForUrl);
       if (typeof document.addEventListener === 'function') {
         document.addEventListener('visibilitychange', function () {
@@ -6238,6 +6348,8 @@
         getNotificationPrefsPayload: getNotificationPrefsPayload,
         getHomeTips: getHomeTips,
         shouldShowHomeTip: shouldShowHomeTip,
+        getSfxProfile: getSfxProfile,
+        shouldPlaySfx: shouldPlaySfx,
         generateWaveformBars: generateWaveformBars,
         parseDurationToSeconds: parseDurationToSeconds,
         formatClock: formatClock,

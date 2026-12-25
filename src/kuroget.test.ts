@@ -140,6 +140,8 @@ function loadKuroGetCore() {
       getNotificationPrefsPayload: (s: Record<string, unknown>) => { downloads: boolean; dailyReset: boolean; passPromos: boolean };
       getHomeTips: () => string[];
       shouldShowHomeTip: (s: Record<string, unknown>, activeCount?: number, hasOverlay?: boolean) => boolean;
+      getSfxProfile: (type: string) => { gain: number; notes: Array<{ fromHz: number; toHz: number; startMs: number; durationMs: number }> } | null;
+      shouldPlaySfx: (s: Record<string, unknown>, type: string) => boolean;
       STORAGE_KEY: string;
     },
     bridge: mockWindow.KuroBridge as Record<string, (...args: unknown[]) => void>,
@@ -541,5 +543,17 @@ test('Turn 6 helpers: quota tone, smart pass promo, Downloads strip, expiry aler
   assert.equal(core.shouldShowHomeTip({ history: [{}] }, 0, false), false);
   assert.equal(core.shouldShowHomeTip({ history: [] }, 1, false), false);
   assert.equal(core.shouldShowHomeTip({ history: [] }, 0, true), false);
+
+  const clickProfile = core.getSfxProfile('click');
+  const completeProfile = core.getSfxProfile('complete');
+  const unlockProfile = core.getSfxProfile('unlock');
+  assert.ok(clickProfile && clickProfile.notes.length === 1 && clickProfile.gain > 0 && clickProfile.gain < 0.1);
+  assert.ok(completeProfile && completeProfile.notes.length === 2 && completeProfile.notes[1].fromHz > completeProfile.notes[0].fromHz);
+  assert.ok(unlockProfile && unlockProfile.notes.length === 3);
+  assert.equal(core.getSfxProfile('unknown'), null);
+  assert.equal(core.shouldPlaySfx({}, 'click'), true);
+  assert.equal(core.shouldPlaySfx({ soundEffects: true }, 'complete'), true);
+  assert.equal(core.shouldPlaySfx({ soundEffects: false }, 'complete'), false);
+  assert.equal(core.shouldPlaySfx({ soundEffects: true }, 'unknown'), false);
 });
 
