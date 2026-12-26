@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <style>
     /* =====================================================================
-       1. DESIGN TOKENS — iOS-INSPIRED DARK LIQUID GLASS
+1. DESIGN TOKENS — iOS-INSPIRED DARK LIQUID GLASS
        ===================================================================== */
     :root {
       --bg-base: #0B0C10;
@@ -181,7 +181,7 @@
     }
 
     /* =====================================================================
-       2. APP SHELL & iOS-STYLE TRANSLUCENT HEADER
+2. APP SHELL & iOS-STYLE TRANSLUCENT HEADER
        ===================================================================== */
     .app-shell {
       width: 100%;
@@ -271,7 +271,7 @@
     }
 
     /* =====================================================================
-       3. MAIN SCROLLABLE VIEWPORT
+3. MAIN SCROLLABLE VIEWPORT
        ===================================================================== */
     .app-main {
       flex: 1;
@@ -298,7 +298,7 @@
     }
 
     /* =====================================================================
-       4. REALISTIC LIQUID GLASS SURFACES
+4. REALISTIC LIQUID GLASS SURFACES
        ===================================================================== */
     .glass-card {
       position: relative;
@@ -339,7 +339,7 @@
     }
 
     /* =====================================================================
-       5. BUTTONS & MICRO-PILLS
+5. BUTTONS & MICRO-PILLS
        ===================================================================== */
     .btn {
       display: inline-flex;
@@ -461,7 +461,7 @@
     @keyframes spin { to { transform: rotate(360deg); } }
 
     /* =====================================================================
-       6. HOME — INPUT, PREVIEW & MULTI-URL BATCH QUEUE
+6. HOME — INPUT, PREVIEW & MULTI-URL BATCH QUEUE
        ===================================================================== */
     .clipboard-pill {
       display: none;
@@ -869,7 +869,7 @@
     .ad-tag { padding: 2px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.09); font-size: 10px; font-weight: 700; color: var(--text-secondary); letter-spacing: 0.04em; }
 
     /* =====================================================================
-       7. DOWNLOADS — SEARCH, FOLDERS, SWIPE-TO-DELETE & WAVEFORM PLAYER
+7. DOWNLOADS — SEARCH, FOLDERS, SWIPE-TO-DELETE & WAVEFORM PLAYER
        ===================================================================== */
     .downloads-top-row {
       display: flex;
@@ -1239,7 +1239,7 @@
     .empty-desc { max-width: 260px; font-size: 13px; color: var(--text-secondary); }
 
     /* =====================================================================
-       8. PASS / PLANS (Reference Pricing Card Layout in Dark Liquid Glass)
+8. PASS / PLANS (Reference Pricing Card Layout in Dark Liquid Glass)
        ===================================================================== */
     .plans-status-strip {
       display: flex;
@@ -1533,7 +1533,7 @@
     }
 
     /* =====================================================================
-       9. SETTINGS & VISUAL STORAGE BREAKDOWN BAR
+9. SETTINGS & VISUAL STORAGE BREAKDOWN BAR
        ===================================================================== */
     .settings-group { padding: 4px 18px; }
     .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 0; min-height: 56px; }
@@ -1680,7 +1680,7 @@
     .settings-select option { background: #14161C; color: #F8FAFC; }
 
     /* =====================================================================
-       10. iOS 26 LIQUID GLASS FLOATING PILL NAV (Icons-Only on Mobile)
+10. iOS 26 LIQUID GLASS FLOATING PILL NAV (Icons-Only on Mobile)
        ===================================================================== */
     .bottom-dock {
       position: fixed;
@@ -1910,7 +1910,7 @@
     }
 
     /* =====================================================================
-       11. MODALS & ACTIONABLE UNDO TOASTS
+11. MODALS & ACTIONABLE UNDO TOASTS
        ===================================================================== */
     .modal-backdrop {
       position: fixed;
@@ -3699,7 +3699,7 @@
       'use strict';
 
       /* ===================================================================
-         1. CONSTANTS, NATIVE BRIDGE & HAPTICS
+1. CONSTANTS, NATIVE BRIDGE & HAPTICS
          =================================================================== */
       var STORAGE_KEY = 'kuroget_state_v1';
       var FREE_DAILY_LIMIT = 10;
@@ -3894,7 +3894,7 @@
       }
 
       /* ===================================================================
-         2. PURE HELPERS (URLS, STORAGE BREAKDOWN, FOLDERS, WAVEFORM)
+2. PURE HELPERS (URLS, STORAGE BREAKDOWN, FOLDERS, WAVEFORM)
          ===================================================================== */
       function getTodayKey(dateObj) {
         var d = dateObj || new Date();
@@ -4458,7 +4458,7 @@
       }
 
       /* ===================================================================
-         3. STATE MANAGEMENT
+3. STATE MANAGEMENT
          =================================================================== */
       var state = loadState();
       var currentTab = 'home';
@@ -4547,7 +4547,7 @@
       }
 
       /* ===================================================================
-         4. DOM REFERENCES
+4. DOM REFERENCES
          =================================================================== */
       var dom = {
         brandHomeBtn: document.getElementById('brand-home-btn'),
@@ -4733,7 +4733,7 @@
       };
 
       /* ===================================================================
-         5. TOASTS (WITH OPTIONAL UNDO ACTION) & MODALS
+5. TOASTS (WITH OPTIONAL UNDO ACTION) & MODALS
          =================================================================== */
       function showToast(message, tone, actionOpts) {
         var el = document.createElement('div');
@@ -4819,7 +4819,7 @@
       }
 
       /* ===================================================================
-         6. REAL AUDIO STREAM + WAVEFORM PREVIEW PLAYER
+6. REAL AUDIO STREAM + WAVEFORM PREVIEW PLAYER
          =================================================================== */
       function stopSynthPulse() {
         if (audioPlayerState.synthTimer) {
@@ -5001,7 +5001,7 @@
       }
 
       /* ===================================================================
-         7. DELETE WITH UNDO & SWIPE-TO-DELETE
+7. DELETE WITH UNDO & SWIPE-TO-DELETE
          =================================================================== */
       function deleteHistoryItemWithUndo(itemId) {
         var idx = state.history.findIndex(function (h) { return h.id === itemId; });
@@ -5097,7 +5097,7 @@
       }
 
       /* ===================================================================
-         8. RENDERERS
+8. RENDERERS
          =================================================================== */
       function switchTab(tabId) {
         if (!dom.tabPanels[tabId]) return;
@@ -6019,15 +6019,17 @@
         extracted.urls.forEach(function (u) {
           state.recentLinks = addRecentLink(state.recentLinks, u.cleanUrl, u.platform, 3);
           var preset = MOCK_CATALOG[u.platform] || MOCK_CATALOG['Direct Link'];
+          var nativeMode = isNativeBridge();
+          var effectiveType = chosenFmt === 'Audio MP3' ? 'audio' : (nativeMode ? 'video' : preset.mediaType);
           var mediaObj = {
             cleanUrl: u.cleanUrl,
             platform: u.platform,
-            title: isNativeBridge() ? (u.platform + ' media') : preset.title,
-            duration: preset.duration,
-            durationSec: parseDurationToSeconds(preset.duration),
-            mediaType: chosenFmt === 'Audio MP3' ? 'audio' : preset.mediaType,
-            thumbnail: buildThumbDataUri(u.platform, preset.c1, preset.c2, chosenFmt === 'Audio MP3' ? 'audio' : preset.mediaType),
-            sizes: preset.sizes
+            title: nativeMode ? ('Loading ' + u.platform + '...') : preset.title,
+            duration: nativeMode ? '' : preset.duration,
+            durationSec: nativeMode ? 0 : parseDurationToSeconds(preset.duration),
+            mediaType: effectiveType,
+            thumbnail: buildThumbDataUri(u.platform, '#00E5FF', '#1E293B', effectiveType),
+            sizes: nativeMode ? {} : preset.sizes
           };
           state.downloadsUsedToday = (state.downloadsUsedToday || 0) + 1;
           enqueueDownloadObject(mediaObj, chosenFmt);
@@ -6357,7 +6359,7 @@
       }
 
       /* ===================================================================
-         9. ACTIONS & ANDROID BRIDGE CONTRACT
+9. ACTIONS & ANDROID BRIDGE CONTRACT
          =================================================================== */
       function setFetchLoading(loading) {
         isFetching = loading;
@@ -6392,15 +6394,17 @@
           renderPreviewCard();
           queuedItems = extracted.urls.map(function (u) {
             var preset = MOCK_CATALOG[u.platform] || MOCK_CATALOG['Direct Link'];
+            var nativeMode = isNativeBridge();
+            var effectiveType = nativeMode ? 'video' : preset.mediaType;
             return {
               cleanUrl: u.cleanUrl,
               platform: u.platform,
-              title: isNativeBridge() ? u.platform + ' media' : preset.title,
-              duration: preset.duration,
-              durationSec: parseDurationToSeconds(preset.duration),
-              mediaType: preset.mediaType,
-              thumbnail: buildThumbDataUri(u.platform, preset.c1, preset.c2, preset.mediaType),
-              sizes: preset.sizes
+              title: nativeMode ? ('Loading ' + u.platform + '...') : preset.title,
+              duration: nativeMode ? '' : preset.duration,
+              durationSec: nativeMode ? 0 : parseDurationToSeconds(preset.duration),
+              mediaType: effectiveType,
+              thumbnail: buildThumbDataUri(u.platform, '#00E5FF', '#1E293B', effectiveType),
+              sizes: nativeMode ? {} : preset.sizes
             };
           });
           queueQuality = state.quickFormat === 'Audio MP3' ? 'Audio MP3' : (state.defaultQuality || 'Best');
@@ -6440,7 +6444,7 @@
         renderDownloads();
         renderHomeActiveCard();
         renderWifiQueuedPill();
-        if (isNativeBridge()) callNative('startDownload', item.id, item.url, item.format, item.title, item.thumbnail, item.mediaType);
+        if (isNativeBridge()) callNative('startDownload', item.id, item.url, item.format, item.title, item.thumbnail, item.mediaType, item.customFilename);
         else mockStartDownload(item.id);
       }
 
@@ -6474,7 +6478,7 @@
         var effectiveType = fmt === 'Audio MP3' ? 'audio' : (mediaObj.mediaType || 'video');
         var ext = effectiveType === 'audio' ? '.mp3' : effectiveType === 'image' ? '.jpg' : '.mp4';
         var finalName = sanitizeFilename(customNameOverride || mediaObj.title, ext);
-        var durStr = mediaObj.duration && mediaObj.duration !== 'IMG' ? mediaObj.duration : '03:18';
+        var durStr = mediaObj.duration && mediaObj.duration !== 'IMG' ? mediaObj.duration : (isNativeBridge() ? '' : '03:18');
         var waitForWifi = shouldQueueForWifi(state.wifiOnly, isOnWifi);
         var item = {
           id: id,
@@ -6487,8 +6491,8 @@
           customFilename: finalName,
           folder: currentFolder !== 'all' ? currentFolder : defaultFolderForType(effectiveType),
           duration: durStr,
-          durationSec: mediaObj.durationSec || parseDurationToSeconds(durStr),
-          estimatedSize: (mediaObj.sizes && mediaObj.sizes[fmt]) || (fmt === 'Audio MP3' ? '6.4 MB' : '28.5 MB'),
+          durationSec: mediaObj.durationSec || (durStr ? parseDurationToSeconds(durStr) : 0),
+          estimatedSize: (mediaObj.sizes && mediaObj.sizes[fmt]) || (isNativeBridge() ? '' : (fmt === 'Audio MP3' ? '6.4 MB' : '28.5 MB')),
           percent: 0,
           speedText: waitForWifi ? '' : 'Starting...',
           statusText: waitForWifi ? 'Waiting for Wi-Fi' : 'Connecting...',
@@ -6580,17 +6584,17 @@
           if (!info || !info.title) { window.KuroBridge.onMediaInfoError('Could not extract metadata.'); return; }
           var platform = info.platform || detectPlatform(info.cleanUrl || dom.urlInput.value) || 'Direct Link';
           var mType = info.mediaType || 'video';
-          var dur = info.duration || (mType === 'image' ? 'IMG' : '02:45');
+          var dur = info.duration || (mType === 'image' ? 'IMG' : (isNativeBridge() ? '' : '02:45'));
           currentMedia = {
             cleanUrl: info.cleanUrl || dom.urlInput.value,
             title: info.title,
             author: info.author || platform,
             platform: platform,
             duration: dur,
-            durationSec: parseDurationToSeconds(dur),
+            durationSec: dur && dur !== 'IMG' ? parseDurationToSeconds(dur) : 0,
             mediaType: mType,
             thumbnail: info.thumbnail || buildThumbDataUri(platform, '#00E5FF', '#2563EB', mType),
-            sizes: info.sizes || { 'Best': '54.2 MB', '1080p': '38.6 MB', '720p': '21.4 MB', 'Audio MP3': '6.1 MB' }
+            sizes: info.sizes || (isNativeBridge() ? {} : { 'Best': '54.2 MB', '1080p': '38.6 MB', '720p': '21.4 MB', 'Audio MP3': '6.1 MB' })
           };
           selectedQuality = state.quickFormat === 'Audio MP3' ? 'Audio MP3' : (state.defaultQuality || 'Best');
           openManualSheet(false);
@@ -6604,6 +6608,24 @@
           dom.inputError.classList.add('is-visible');
           showToast(msg || 'Fetch failed', 'error');
         },
+        onDownloadMetaUpdate: function (id, jsonStringOrObj) {
+          var item = activeDownloads.find(function (d) { return d.id === id; });
+          if (!item) return;
+          try {
+            var meta = typeof jsonStringOrObj === 'string' ? JSON.parse(jsonStringOrObj) : jsonStringOrObj;
+            if (!meta) return;
+            if (meta.title) item.title = meta.title;
+            if (meta.thumbnail) item.thumbnail = meta.thumbnail;
+            if (meta.platform) item.platform = meta.platform;
+            if (meta.duration) {
+              item.duration = meta.duration;
+              item.durationSec = parseDurationToSeconds(meta.duration);
+            }
+            if (meta.mediaType) item.mediaType = meta.mediaType;
+            renderDownloads();
+            renderHomeActiveCard();
+          } catch (err) {}
+        },
         onDownloadProgress: function (id, percent, speedText, statusText) {
           var item = activeDownloads.find(function (d) { return d.id === id; });
           if (!item) return;
@@ -6615,10 +6637,13 @@
           renderDownloads();
           renderHomeActiveCard();
         },
-        onDownloadComplete: function (id, filePath, fileSizeText, localAudioUri) {
+        onDownloadComplete: function (id, filePath, fileSizeText, localAudioUri, realTitle) {
           if (activeTimers[id]) { clearInterval(activeTimers[id]); delete activeTimers[id]; }
           var item = activeDownloads.find(function (d) { return d.id === id; });
           if (!item) return;
+          if (realTitle && (!item.title || item.title.indexOf('Loading ') === 0 || / media$/i.test(item.title))) {
+            item.title = realTitle;
+          }
           activeDownloads = activeDownloads.filter(function (d) { return d.id !== id; });
           var ext = item.mediaType === 'audio' ? '.mp3' : item.mediaType === 'image' ? '.jpg' : '.mp4';
           var durSec = item.durationSec || parseDurationToSeconds(item.duration);
@@ -6737,7 +6762,7 @@
       };
 
       /* ===================================================================
-         10. MOCK DEMO FALLBACK
+10. MOCK DEMO FALLBACK
          =================================================================== */
       var MOCK_CATALOG = {
         'YouTube': { title: 'Tokyo Night Run — Cinematic 4K FPV Drone Session', author: 'KuroVisuals \u2022 youtube.com', duration: '08:42', mediaType: 'video', c1: '#00E5FF', c2: '#2563EB', sizes: { 'Best': '112.4 MB', '1080p': '68.8 MB', '720p': '34.2 MB', 'Audio MP3': '9.4 MB' } },
@@ -6813,7 +6838,7 @@
       }
 
       /* ===================================================================
-         11. EVENT BINDINGS
+11. EVENT BINDINGS
          =================================================================== */
       document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
       document.addEventListener('dblclick', function (e) { if (!e.target.closest('textarea, input, .waveform-track')) e.preventDefault(); }, { passive: false });
@@ -7295,7 +7320,7 @@
       }
 
       /* ===================================================================
-         12. INIT
+12. INIT
          =================================================================== */
       renderAll();
       syncNotificationSettings();
