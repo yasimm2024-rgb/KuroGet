@@ -144,6 +144,7 @@ function loadKuroGetCore() {
         targetName: string
       ) => { changed: boolean; folders: string[]; history: Array<{ folder?: string; title?: string }> };
       normalizeAccentTheme: (theme: string) => string;
+      normalizeUiStyle: (style: string) => string;
       getLegalDocs: () => Record<string, { title: string; updated?: string; sections: Array<{ heading?: string; body?: string; bullets?: string[] }> }>;
       getQuotaTone: (s: Record<string, unknown>, nowMs?: number) => string;
       shouldShowPassPromo: (s: Record<string, unknown>, nowMs?: number) => boolean;
@@ -504,6 +505,9 @@ test('Turn 5 helpers: filename sanitization, folder management, accent themes, a
   assert.equal(core.normalizeAccentTheme('silver'), 'silver');
   assert.equal(core.normalizeAccentTheme('cyan'), 'cyan');
   assert.equal(core.normalizeAccentTheme('invalid'), 'cyan');
+  assert.equal(core.normalizeUiStyle('pixel'), 'pixel');
+  assert.equal(core.normalizeUiStyle('glass'), 'glass');
+  assert.equal(core.normalizeUiStyle('invalid'), 'glass');
 
   const docs = core.getLegalDocs();
   for (const key of ['privacy', 'terms', 'dmca', 'eula']) {

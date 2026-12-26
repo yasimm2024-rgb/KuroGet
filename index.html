@@ -1038,7 +1038,7 @@
     }
     .folder-chip.is-add:hover { border-color: var(--accent-border); color: var(--accent); }
 
-    .list-stack { display: flex; flex-direction: column; gap: 12px; }
+    .list-stack { display: flex; flex-direction: column; gap: 8px; }
 
     /* Swipe-to-Delete Container */
     .swipe-item {
@@ -1089,9 +1089,9 @@
     .dl-card {
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      padding: 14px;
-      border-radius: 24px;
+      gap: 8px;
+      padding: 9px 11px;
+      border-radius: 16px;
       background: var(--glass-surface);
       border: 1px solid var(--glass-border);
       box-shadow: var(--glass-rim);
@@ -1099,12 +1099,12 @@
       -webkit-backdrop-filter: blur(34px) saturate(180%);
     }
 
-    .dl-top { display: flex; gap: 12px; align-items: center; }
+    .dl-top { display: flex; gap: 10px; align-items: center; }
 
     .dl-thumb {
-      width: 88px;
-      height: 52px;
-      border-radius: 13px;
+      width: 72px;
+      height: 42px;
+      border-radius: 10px;
       overflow: hidden;
       flex-shrink: 0;
       background: #101318;
@@ -1113,8 +1113,8 @@
 
     .dl-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .dl-content { flex: 1; min-width: 0; }
-    .dl-title { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.01em; }
-    .dl-meta { margin-top: 4px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 12px; color: var(--text-secondary); }
+    .dl-title { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.01em; }
+    .dl-meta { margin-top: 2px; display: flex; align-items: center; flex-wrap: wrap; gap: 3px 5px; font-size: 11px; color: var(--text-secondary); }
     .dl-format-tag { color: var(--accent); font-weight: 600; }
 
     .dl-folder-btn {
@@ -1203,13 +1203,15 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding-top: 10px;
+      gap: 6px;
+      padding-top: 6px;
       border-top: 1px solid var(--glass-border-subtle);
     }
 
-    .dl-icon-group { display: flex; align-items: center; gap: 6px; }
-    .dl-path-hint { font-size: 11px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dl-icon-group { display: flex; align-items: center; gap: 5px; }
+    .dl-actions-row .icon-btn { width: 29px; height: 29px; border-radius: 9px; }
+    .dl-actions-row .icon-btn svg { width: 13px; height: 13px; }
+    .dl-path-hint { font-size: 10.5px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     .empty-state {
       display: flex;
@@ -2077,11 +2079,26 @@
     }
 
     .home-active-card {
-      padding: 14px;
+      width: 100%;
+      max-width: 248px;
+      margin: -4px auto 2px;
+      padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      border-color: var(--accent-border);
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+
+    .home-active-card .dl-progress-track {
+      height: 5px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .home-active-card .dl-progress-fill {
+      box-shadow: 0 0 10px var(--accent-glow);
     }
 
     .home-active-card[hidden],
@@ -2937,6 +2954,294 @@
       }
       .manual-sheet-handle { display: block; }
     }
+
+    /* =====================================================================
+       UI STYLE TOGGLE: PIXEL BLOCK (MINECRAFT-INSPIRED)
+       ===================================================================== */
+    .ui-style-toggle {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--glass-border-subtle);
+      flex-shrink: 0;
+    }
+
+    .ui-style-btn {
+      min-height: 26px;
+      padding: 0 11px;
+      border-radius: var(--radius-pill);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      transition: background 0.16s, color 0.16s;
+    }
+
+    .ui-style-btn.is-active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent-border);
+    }
+
+    /* Pixel Block Mode */
+    [data-ui="pixel"] body {
+      background: #17191C;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+
+    [data-ui="pixel"] .brand-btn,
+    [data-ui="pixel"] .section-title,
+    [data-ui="pixel"] .modal-title,
+    [data-ui="pixel"] .nav-tab,
+    [data-ui="pixel"] .qf-btn,
+    [data-ui="pixel"] .filter-chip,
+    [data-ui="pixel"] .btn,
+    [data-ui="pixel"] .plan-name,
+    [data-ui="pixel"] .ui-style-btn,
+    [data-ui="pixel"] .micro-badge {
+      font-family: 'Lucida Console', 'Courier New', ui-monospace, monospace;
+      letter-spacing: 0.04em;
+    }
+
+    [data-ui="pixel"] .brand-btn,
+    [data-ui="pixel"] .section-title,
+    [data-ui="pixel"] .modal-title {
+      text-transform: uppercase;
+      text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.78);
+    }
+
+    [data-ui="pixel"] .brand-btn {
+      font-size: 20px;
+      letter-spacing: 0.06em;
+    }
+
+    [data-ui="pixel"] .glass-card,
+    [data-ui="pixel"] .dl-card,
+    [data-ui="pixel"] .empty-state,
+    [data-ui="pixel"] .ad-banner-slot,
+    [data-ui="pixel"] .home-tip-btn,
+    [data-ui="pixel"] .plan-card,
+    [data-ui="pixel"] .modal-card,
+    [data-ui="pixel"] .downloads-pass-strip,
+    [data-ui="pixel"] .recent-save-tile,
+    [data-ui="pixel"] .batch-row {
+      border-radius: 0 !important;
+      background: #23262B !important;
+      border: 2px solid #0B0D0F !important;
+      box-shadow:
+        inset 2px 2px 0 rgba(255, 255, 255, 0.14),
+        inset -2px -2px 0 rgba(0, 0, 0, 0.45),
+        0 4px 0 rgba(0, 0, 0, 0.35) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+
+    [data-ui="pixel"] .home-active-card {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      max-width: 280px;
+      margin: 4px auto 6px;
+    }
+
+    [data-ui="pixel"] .bottom-dock::before {
+      background: linear-gradient(to top, rgba(23, 25, 28, 0.96) 28%, rgba(23, 25, 28, 0.68) 64%, rgba(23, 25, 28, 0) 100%);
+    }
+
+    [data-ui="pixel"] .btn,
+    [data-ui="pixel"] .qf-btn,
+    [data-ui="pixel"] .filter-chip,
+    [data-ui="pixel"] .quick-format-toggle,
+    [data-ui="pixel"] .ui-style-toggle,
+    [data-ui="pixel"] .ui-style-btn,
+    [data-ui="pixel"] .downloads-search-wrap,
+    [data-ui="pixel"] .batch-add-btn,
+    [data-ui="pixel"] .icon-btn,
+    [data-ui="pixel"] .auto-batch-pill,
+    [data-ui="pixel"] .clipboard-pill,
+    [data-ui="pixel"] .wifi-pill,
+    [data-ui="pixel"] .toast,
+    [data-ui="pixel"] .floating-nav,
+    [data-ui="pixel"] .nav-tab,
+    [data-ui="pixel"] .nav-indicator,
+    [data-ui="pixel"] .nav-count-badge,
+    [data-ui="pixel"] .swipe-item,
+    [data-ui="pixel"] .swipe-bg,
+    [data-ui="pixel"] .swipe-foreground,
+    [data-ui="pixel"] .audio-player,
+    [data-ui="pixel"] .audio-play-btn,
+    [data-ui="pixel"] .waveform-bar,
+    [data-ui="pixel"] .empty-icon,
+    [data-ui="pixel"] .dl-thumb,
+    [data-ui="pixel"] .recent-save-thumb-wrap,
+    [data-ui="pixel"] .batch-textarea,
+    [data-ui="pixel"] .settings-select,
+    [data-ui="pixel"] .toggle,
+    [data-ui="pixel"] .toggle::after,
+    [data-ui="pixel"] .accent-swatch,
+    [data-ui="pixel"] .accent-swatch-dot,
+    [data-ui="pixel"] .micro-badge,
+    [data-ui="pixel"] .ad-tag {
+      border-radius: 0 !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+
+    [data-ui="pixel"] .swipe-item {
+      background: transparent;
+      box-shadow: none;
+    }
+
+    [data-ui="pixel"] .btn-primary,
+    [data-ui="pixel"] .filter-chip.is-active,
+    [data-ui="pixel"] .qf-btn.is-active,
+    [data-ui="pixel"] .ui-style-btn.is-active,
+    [data-ui="pixel"] .nav-indicator {
+      background: var(--accent) !important;
+      color: var(--accent-ink) !important;
+      border: 2px solid #0A0D0F !important;
+      box-shadow:
+        inset 2px 2px 0 rgba(255, 255, 255, 0.55),
+        inset -2px -2px 0 rgba(0, 0, 0, 0.32) !important;
+    }
+
+    [data-ui="pixel"] .btn-glass,
+    [data-ui="pixel"] .icon-btn,
+    [data-ui="pixel"] .batch-add-btn,
+    [data-ui="pixel"] .downloads-search-wrap,
+    [data-ui="pixel"] .filter-chip:not(.is-active),
+    [data-ui="pixel"] .quick-format-toggle,
+    [data-ui="pixel"] .ui-style-toggle,
+    [data-ui="pixel"] .floating-nav {
+      background: #2C3037 !important;
+      border: 2px solid #0B0D0F !important;
+      box-shadow:
+        inset 2px 2px 0 rgba(255, 255, 255, 0.14),
+        inset -2px -2px 0 rgba(0, 0, 0, 0.48),
+        0 6px 0 rgba(0, 0, 0, 0.42) !important;
+    }
+
+    [data-ui="pixel"] .btn:active,
+    [data-ui="pixel"] .icon-btn:active,
+    [data-ui="pixel"] .filter-chip:active,
+    [data-ui="pixel"] .batch-add-btn:active {
+      transform: translateY(2px);
+    }
+
+    /* Pixel Block Orb Slot Pedestal */
+    [data-ui="pixel"] .hero-orb-ring {
+      padding: 12px;
+      border-radius: 0;
+      background: #1E2126;
+      border: 3px solid #090B0D;
+      box-shadow:
+        inset 3px 3px 0 rgba(255, 255, 255, 0.12),
+        inset -3px -3px 0 rgba(0, 0, 0, 0.55),
+        0 6px 0 rgba(0, 0, 0, 0.42);
+    }
+
+    [data-ui="pixel"] .hero-orb-ring::before {
+      border-radius: 0;
+      inset: -4px;
+    }
+
+    /* Exact Minecraft "Texture Pack" Saturated XP Bar (Reference Image) */
+    [data-ui="pixel"] .dl-progress-track {
+      position: relative;
+      height: 14px !important;
+      border-radius: 0 !important;
+      border: 2px solid #09110D !important;
+      background-color: #13221C !important;
+      background-image:
+        linear-gradient(180deg,
+          #0B1511 0px,
+          #0B1511 1px,
+          #355B4E 1px,
+          #355B4E 3px,
+          #1B332A 3px,
+          #1B332A 7px,
+          #0F1D18 7px,
+          #0F1D18 100%) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 0 rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+    }
+
+    [data-ui="pixel"] .dl-progress-track::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image: repeating-linear-gradient(90deg,
+        rgba(255, 255, 255, 0.08) 0px,
+        rgba(255, 255, 255, 0.08) 1px,
+        transparent 1px,
+        transparent 11px,
+        rgba(0, 0, 0, 0.25) 11px,
+        rgba(0, 0, 0, 0.25) 12px,
+        #09110D 12px,
+        #09110D 14px);
+      z-index: 2;
+    }
+
+    [data-ui="pixel"] .dl-progress-fill {
+      position: relative;
+      height: 100%;
+      border-radius: 0 !important;
+      background-image:
+        repeating-linear-gradient(90deg,
+          rgba(235, 255, 160, 0.24) 0px,
+          rgba(235, 255, 160, 0.24) 2px,
+          transparent 2px,
+          transparent 10px,
+          rgba(10, 62, 4, 0.28) 10px,
+          rgba(10, 62, 4, 0.28) 12px,
+          transparent 12px,
+          transparent 14px),
+        linear-gradient(180deg,
+          #C8FF57 0%,
+          #9BFF2A 24%,
+          #4EE012 58%,
+          #219609 84%,
+          #145C05 100%) !important;
+      background-color: #4EE012 !important;
+      box-shadow:
+        inset 0 2px 0 rgba(255, 255, 255, 0.45),
+        inset 0 -2px 0 rgba(0, 0, 0, 0.25),
+        0 0 8px rgba(92, 235, 23, 0.48) !important;
+      transition: width 0.22s steps(20, end), transform 0.22s steps(20, end) !important;
+      z-index: 1;
+    }
+
+    [data-ui="pixel"] .dl-progress-fill.is-paused {
+      background-image: linear-gradient(180deg, #CBD5E1 0%, #94A3B8 55%, #475569 100%) !important;
+      box-shadow: none !important;
+    }
+
+    [data-ui="pixel"] .dl-progress-fill.is-error {
+      background-image: linear-gradient(180deg, #FFA3B1 0%, #FF4D6D 55%, #9E1B32 100%) !important;
+      box-shadow: 0 0 8px rgba(255, 77, 109, 0.45) !important;
+    }
+
+    [data-ui="pixel"] .dl-progress-fill.is-retrying {
+      background-image: linear-gradient(180deg, #FEF08A 0%, #FACC15 55%, #A16207 100%) !important;
+      box-shadow: 0 0 8px rgba(250, 204, 21, 0.45) !important;
+    }
+
+    [data-ui="pixel"] .batch-textarea {
+      background: #14161A !important;
+      border: 2px solid #0B0D0F !important;
+      box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.55) !important;
+    }
+
+    [data-ui="pixel"] .ad-tag {
+      background: #16181C !important;
+      border: 1px solid #0A0C0E !important;
+    }
   </style>
 </head>
 <body>
@@ -3002,29 +3307,11 @@
           </div>
         </div>
 
-        <article class="glass-card home-active-card" id="home-active-card" aria-label="Current download" hidden>
-          <div class="home-active-top">
-            <img class="home-active-thumb" id="home-active-thumb" alt="" />
-            <div class="home-active-copy">
-              <div class="home-active-kicker">
-                <span class="home-active-dot" id="home-active-dot" aria-hidden="true"></span>
-                <span id="home-active-kicker-text">Downloading</span>
-              </div>
-              <p class="home-active-title" id="home-active-title">Media item</p>
-            </div>
-            <div class="home-active-actions">
-              <button type="button" class="btn btn-glass btn-sm" id="home-active-toggle-btn">Pause</button>
-              <button type="button" class="btn btn-primary btn-sm" id="home-active-view-btn">View</button>
-            </div>
-          </div>
+        <div class="home-active-card" id="home-active-card" role="progressbar" aria-label="Downloading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
           <div class="dl-progress-track">
             <div class="dl-progress-fill" id="home-active-fill" style="width:0%"></div>
           </div>
-          <div class="home-active-meta">
-            <span id="home-active-status">Connecting...</span>
-            <span class="tabular" id="home-active-percent">0%</span>
-          </div>
-        </article>
+        </div>
 
         <article class="glass-card home-promo-card" id="home-pass-promo" aria-label="Pass reminder" hidden>
           <div class="home-promo-icon" aria-hidden="true">
@@ -3194,6 +3481,13 @@
           <div class="settings-row">
             <div class="settings-copy"><p class="settings-title">Sound Effects</p></div>
             <button type="button" class="toggle" id="toggle-sound-effects" role="switch" aria-checked="true" aria-label="Toggle subtle UI and completion sound effects"></button>
+          </div>
+          <div class="settings-row">
+            <div class="settings-copy"><p class="settings-title">UI Style</p></div>
+            <div class="ui-style-toggle" role="radiogroup" aria-label="UI Style">
+              <button type="button" class="ui-style-btn is-active" data-ui-choice="glass" role="radio" aria-checked="true">Glass</button>
+              <button type="button" class="ui-style-btn" data-ui-choice="pixel" role="radio" aria-checked="false">Pixel Block</button>
+            </div>
           </div>
           <div class="settings-row">
             <div class="settings-copy"><p class="settings-title">Accent Theme</p></div>
@@ -4114,6 +4408,19 @@
         }
       }
 
+      function normalizeUiStyle(style) {
+        return style === 'pixel' ? 'pixel' : 'glass';
+      }
+
+      function applyUiStyle(style) {
+        var normalized = normalizeUiStyle(style);
+        if (document.documentElement && typeof document.documentElement.setAttribute === 'function') {
+          if (normalized === 'glass') document.documentElement.removeAttribute('data-ui');
+          else document.documentElement.setAttribute('data-ui', normalized);
+        }
+        return normalized;
+      }
+
       function mergeAutoBatchLinks(existingList, rawText, maxCount) {
         var cap = typeof maxCount === 'number' && maxCount > 0 ? maxCount : 25;
         var out = Array.isArray(existingList) ? existingList.filter(function (x) { return x && x.cleanUrl; }).slice() : [];
@@ -4149,6 +4456,7 @@
           defaultQuality: 'Best',
           quickFormat: 'Best',
           accentTheme: 'cyan',
+          uiStyle: 'glass',
           autoUpdate: true,
           wifiOnly: false,
           soundEffects: true,
@@ -4711,6 +5019,7 @@
         manageFoldersModal: document.getElementById('manage-folders-modal'),
         manageFolderList: document.getElementById('manage-folder-list'),
         manageFoldersClose: document.getElementById('manage-folders-close'),
+        uiStyleBtns: Array.prototype.slice.call(document.querySelectorAll('.ui-style-btn[data-ui-choice]')),
         accentSwatches: Array.prototype.slice.call(document.querySelectorAll('.accent-swatch[data-accent-choice]')),
         legalRows: Array.prototype.slice.call(document.querySelectorAll('.legal-row[data-legal-doc]')),
         legalModal: document.getElementById('legal-modal'),
@@ -5159,18 +5468,14 @@
         }
         dom.homeActiveCard.hidden = false;
         dom.homeActiveCard.dataset.activeId = primary.id;
-        dom.homeActiveThumb.src = primary.thumbnail || '';
-        dom.homeActiveTitle.textContent = primary.title || 'Media item';
         var isPaused = primary.status === 'paused';
         var isWifiWait = primary.status === 'waiting_wifi';
-        dom.homeActiveDot.classList.toggle('is-paused', isPaused || isWifiWait);
-        dom.homeActiveKickerText.textContent = isPaused ? 'Paused' : isWifiWait ? 'Wi-Fi Queued' : 'Downloading';
-        dom.homeActiveToggleBtn.textContent = isPaused ? 'Resume' : isWifiWait ? 'Start' : 'Pause';
         var pct = Math.max(0, Math.min(100, Math.round(primary.percent || 0)));
-        dom.homeActiveFill.style.width = pct + '%';
-        dom.homeActiveFill.classList.toggle('is-paused', isPaused || isWifiWait);
-        dom.homeActiveStatus.textContent = primary.statusText || (isPaused ? 'Paused' : isWifiWait ? 'Waiting for Wi-Fi' : 'Downloading...');
-        dom.homeActivePercent.textContent = pct + '%';
+        dom.homeActiveCard.setAttribute('aria-valuenow', String(pct));
+        if (dom.homeActiveFill) {
+          dom.homeActiveFill.style.width = pct + '%';
+          dom.homeActiveFill.classList.toggle('is-paused', isPaused || isWifiWait);
+        }
       }
 
       function renderHomePassPromo() {
@@ -6323,6 +6628,8 @@
       function renderSettings() {
         var accent = normalizeAccentTheme(state.accentTheme);
         applyAccentTheme(accent);
+        var uiStyle = normalizeUiStyle(state.uiStyle);
+        applyUiStyle(uiStyle);
         dom.toggleAutoUpdate.setAttribute('aria-checked', state.autoUpdate ? 'true' : 'false');
         dom.toggleWifiOnly.setAttribute('aria-checked', state.wifiOnly ? 'true' : 'false');
         if (dom.toggleSoundEffects) dom.toggleSoundEffects.setAttribute('aria-checked', state.soundEffects !== false ? 'true' : 'false');
@@ -6330,6 +6637,13 @@
         if (dom.toggleNotifyDailyReset) dom.toggleNotifyDailyReset.setAttribute('aria-checked', state.notifyDailyReset ? 'true' : 'false');
         if (dom.toggleNotifyPassPromos) dom.toggleNotifyPassPromos.setAttribute('aria-checked', state.notifyPassPromos !== false ? 'true' : 'false');
         dom.selectDefaultQuality.value = state.defaultQuality || 'Best';
+        if (dom.uiStyleBtns) {
+          dom.uiStyleBtns.forEach(function (btn) {
+            var isAct = btn.getAttribute('data-ui-choice') === uiStyle;
+            btn.classList.toggle('is-active', isAct);
+            btn.setAttribute('aria-checked', isAct ? 'true' : 'false');
+          });
+        }
         dom.accentSwatches.forEach(function (btn) {
           var isAct = btn.getAttribute('data-accent-choice') === accent;
           btn.classList.toggle('is-active', isAct);
@@ -7150,6 +7464,19 @@
         });
       });
 
+      if (dom.uiStyleBtns) {
+        dom.uiStyleBtns.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            triggerHaptic();
+            var choice = normalizeUiStyle(btn.getAttribute('data-ui-choice'));
+            state.uiStyle = choice;
+            saveState();
+            renderSettings();
+            showToast('Style: ' + (choice === 'pixel' ? 'Pixel Block' : 'Liquid Glass'), 'accent');
+          });
+        });
+      }
+
       dom.accentSwatches.forEach(function (btn) {
         btn.addEventListener('click', function () {
           triggerHaptic();
@@ -7345,6 +7672,7 @@
         renameFolderSafely: renameFolderSafely,
         deleteFolderSafely: deleteFolderSafely,
         normalizeAccentTheme: normalizeAccentTheme,
+        normalizeUiStyle: normalizeUiStyle,
         getLegalDocs: getLegalDocs,
         getQuotaTone: getQuotaTone,
         shouldShowPassPromo: shouldShowPassPromo,
