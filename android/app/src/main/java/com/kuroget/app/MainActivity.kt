@@ -36,6 +36,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
@@ -44,7 +46,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : Activity() {
@@ -55,7 +56,7 @@ class MainActivity : Activity() {
     private var pendingSharedText: String? = null
     private var lastDetectedClipboard: String? = null
 
-    private val isUpdatingEngine = AtomicBoolean(false)
+    private val updateMutex = Mutex()
     private val activeDownloads = AtomicInteger(0)
 
     private val errorHandler = CoroutineExceptionHandler { _, throwable ->
@@ -151,10 +152,19 @@ class MainActivity : Activity() {
     private fun showToast(msg: String) {
         runOnUiThread {
             try {
-                Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
+                Toast.makeText(applicationContext, msg, Toast.LENGTH_LONG).show()
             } catch (_: Throwable) {
             }
         }
+    }
+
+    private fun extractCleanError(raw: String?): String {
+        if (raw.isNullOrBlank()) return "Download failed"
+        val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val errorLine = lines.lastOrNull { it.startsWith("ERROR:", ignoreCase = true) }
+        if (errorLine != null) return errorLine.take(180)
+        val nonWarning = lines.lastOrNull { !it.startsWith("WARNING:", ignoreCase = true) }
+        return (nonWarning ?: lines.last()).take(180)
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
@@ -199,18 +209,17 @@ class MainActivity : Activity() {
 
     private fun initEngineAndAutoUpdate() {
         scope.launch {
-            delay(800)
+            delay(600)
             try {
                 YoutubeDL.getInstance().init(applicationContext)
                 FFmpeg.getInstance().init(applicationContext)
                 engineReady = true
                 engineInitError = null
 
-                delay(5000)
                 val autoUpdate = prefs.getBoolean("auto_update", true)
                 val lastUpdate = prefs.getLong("last_update_ms", 0L)
                 val hoursSince = (System.currentTimeMillis() - lastUpdate) / (1000 * 60 * 60)
-                if (autoUpdate && hoursSince >= 24 && activeDownloads.get() == 0) {
+                if (autoUpdate && (lastUpdate == 0L || hoursSince >= 24)) {
                     runEngineUpdate(notifyUi = false)
                 }
             } catch (t: Throwable) {
@@ -220,23 +229,40 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun runEngineUpdate(notifyUi: Boolean) {
-        if (!isUpdatingEngine.compareAndSet(false, true)) return
-        try {
-            YoutubeDL.getInstance().updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel.NIGHTLY)
+    private suspend fun runEngineUpdate(notifyUi: Boolean): Boolean {
+        return updateMutex.withLock {
+            var updated = false
+            var lastErr = "Update failed"
+            val channels = listOf(YoutubeDL.UpdateChannel.NIGHTLY, YoutubeDL.UpdateChannel.STABLE)
+            for (channel in channels) {
+                try {
+                    YoutubeDL.getInstance().updateYoutubeDL(applicationContext, channel)
+                    updated = true
+                    break
+                } catch (t: Throwable) {
+                    lastErr = extractCleanError(t.message)
+                    Log.e("KuroGet", "Engine update failed on $channel", t)
+                }
+            }
             val now = System.currentTimeMillis()
-            prefs.edit().putLong("last_update_ms", now).apply()
-            val version = YoutubeDL.getInstance().version(applicationContext) ?: "NIGHTLY"
-            val iso = formatIso(now)
-            if (notifyUi) {
-                callJs("window.KuroBridge && window.KuroBridge.onEngineUpdateResult(true, ${JSONObject.quote(version)}, ${JSONObject.quote(iso)})")
+            if (updated) {
+                prefs.edit().putLong("last_update_ms", now).apply()
+                val version = try {
+                    YoutubeDL.getInstance().version(applicationContext)
+                } catch (_: Throwable) {
+                    null
+                } ?: "Updated"
+                showToast("Engine ready: $version")
+                if (notifyUi) {
+                    callJs("window.KuroBridge && window.KuroBridge.onEngineUpdateResult(true, ${JSONObject.quote(version)}, ${JSONObject.quote(formatIso(now))})")
+                }
+            } else {
+                showToast("Update failed: ${lastErr.take(90)}")
+                if (notifyUi) {
+                    callJs("window.KuroBridge && window.KuroBridge.onEngineUpdateResult(false, ${JSONObject.quote(lastErr)}, ${JSONObject.quote(formatIso(now))})")
+                }
             }
-        } catch (t: Throwable) {
-            if (notifyUi) {
-                callJs("window.KuroBridge && window.KuroBridge.onEngineUpdateResult(false, ${JSONObject.quote(t.message ?: "Update failed")}, ${JSONObject.quote(formatIso(System.currentTimeMillis()))})")
-            }
-        } finally {
-            isUpdatingEngine.set(false)
+            updated
         }
     }
 
@@ -249,6 +275,11 @@ class MainActivity : Activity() {
         } catch (_: Throwable) {
             false
         }
+    }
+
+    private fun isYouTubeUrl(url: String): Boolean {
+        val lower = url.lowercase(Locale.US)
+        return lower.contains("youtube.com") || lower.contains("youtu.be")
     }
 
     private fun callJs(script: String) {
@@ -323,9 +354,14 @@ class MainActivity : Activity() {
         }
     }
 
-    private suspend fun executeDownload(task: DownloadTask, allowAutoRetry: Boolean, isResume: Boolean = false) {
+    private suspend fun executeDownload(
+        task: DownloadTask,
+        allowAutoRetry: Boolean,
+        isResume: Boolean = false,
+        useFallbackClient: Boolean = false
+    ) {
         var waitInit = 0
-        while (!engineReady && engineInitError == null && waitInit < 30) {
+        while (!engineReady && engineInitError == null && waitInit < 40) {
             delay(300)
             waitInit++
         }
@@ -337,11 +373,14 @@ class MainActivity : Activity() {
             return
         }
 
-        var waitUpd = 0
-        while (isUpdatingEngine.get() && waitUpd < 60) {
+        // Wait if startup update is running, or force first-time update off old bundled 2025 version
+        if (updateMutex.isLocked || (prefs.getBoolean("auto_update", true) && prefs.getLong("last_update_ms", 0L) == 0L)) {
             callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 1, '', 'Updating engine...')")
-            delay(500)
-            waitUpd++
+            if (prefs.getLong("last_update_ms", 0L) == 0L) {
+                runEngineUpdate(notifyUi = false)
+            } else {
+                updateMutex.withLock { /* wait until ongoing update completes */ }
+            }
         }
 
         if (prefs.getBoolean("wifi_only", false) && !isOnWifi()) {
@@ -366,28 +405,36 @@ class MainActivity : Activity() {
                 request.addOption("--audio-format", "mp3")
             }
             fmt.contains("1080") -> {
-                request.addOption("-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[height<=1080]/best")
+                request.addOption("-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best[height<=1080]/best")
                 request.addOption("--merge-output-format", "mp4")
             }
             fmt.contains("720") -> {
-                request.addOption("-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=720]+bestaudio/best[height<=720]/best")
+                request.addOption("-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[height<=720]/best")
                 request.addOption("--merge-output-format", "mp4")
             }
             else -> {
-                request.addOption("-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best")
+                request.addOption("-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/bestvideo+bestaudio/best")
                 request.addOption("--merge-output-format", "mp4")
             }
         }
+        if (useFallbackClient && isYouTubeUrl(task.url)) {
+            request.addOption("--extractor-args", "youtube:player_client=android_vr,android,ios")
+        }
+        request.addOption("--force-ipv4")
+        request.addOption("--no-warnings")
         request.addOption("--no-playlist")
         request.addOption("--continue")
         request.addOption("--newline")
         request.addOption("--restrict-filenames")
         request.addOption("--no-mtime")
-        request.addOption("--socket-timeout", "20")
+        request.addOption("--socket-timeout", "25")
         request.addOption("--retries", "3")
         request.addOption("-o", File(tempDir, "%(title).50s_%(id)s.%(ext)s").absolutePath)
 
         callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 2, '', 'Connecting...')")
+
+        var shouldRetry = false
+        var finalErrorMsg = ""
 
         try {
             YoutubeDL.getInstance().execute(request, task.id) { progress, eta, line ->
@@ -437,20 +484,23 @@ class MainActivity : Activity() {
             if (cancelledIds.remove(task.id)) return
 
             if (allowAutoRetry) {
-                callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote("Updating engine & retrying...")}, true)")
-                runEngineUpdate(notifyUi = false)
-                activeDownloads.decrementAndGet()
-                executeDownload(task, allowAutoRetry = false, isResume = false)
-                return
+                shouldRetry = true
             } else {
-                val errMsg = (t.message ?: "Download failed").take(140)
-                showToast("Error: $errMsg")
-                callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote(errMsg)}, false)")
+                finalErrorMsg = extractCleanError(t.message)
             }
         } finally {
             if (activeDownloads.get() > 0) {
                 activeDownloads.decrementAndGet()
             }
+        }
+
+        if (shouldRetry) {
+            callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote("Updating engine & retrying...")}, true)")
+            runEngineUpdate(notifyUi = false)
+            executeDownload(task, allowAutoRetry = false, isResume = false, useFallbackClient = true)
+        } else if (finalErrorMsg.isNotEmpty()) {
+            showToast(finalErrorMsg)
+            callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote(finalErrorMsg)}, false)")
         }
     }
 
@@ -503,6 +553,9 @@ class MainActivity : Activity() {
                     callJs("window.KuroBridge && window.KuroBridge.onMediaInfoError(${JSONObject.quote(engineInitError ?: "Engine failed to initialize")})")
                     return@launch
                 }
+                if (updateMutex.isLocked) {
+                    updateMutex.withLock { }
+                }
                 try {
                     val info = YoutubeDL.getInstance().getInfo(url)
                     val json = JSONObject().apply {
@@ -517,12 +570,11 @@ class MainActivity : Activity() {
                     }
                     callJs("window.KuroBridge && window.KuroBridge.onMediaInfoResult(${JSONObject.quote(json.toString())})")
                 } catch (t: Throwable) {
-                    callJs("window.KuroBridge && window.KuroBridge.onMediaInfoError(${JSONObject.quote(t.message ?: "Could not fetch media info")})")
+                    callJs("window.KuroBridge && window.KuroBridge.onMediaInfoError(${JSONObject.quote(extractCleanError(t.message))})")
                 }
             }
         }
 
-        // 7-arg overload (used by enqueueDownloadObject in index.html)
         @JavascriptInterface
         fun startDownload(
             downloadId: String?,
@@ -536,7 +588,6 @@ class MainActivity : Activity() {
             launchDownloadInternal(downloadId, cleanUrl, format, title, thumbnail, mediaType, customFilename)
         }
 
-        // 6-arg overload (used by startWaitingWifiDownload)
         @JavascriptInterface
         fun startDownload(
             downloadId: String?,
@@ -549,7 +600,6 @@ class MainActivity : Activity() {
             launchDownloadInternal(downloadId, cleanUrl, format, title, thumbnail, mediaType, null)
         }
 
-        // 3-arg fallback
         @JavascriptInterface
         fun startDownload(downloadId: String?, cleanUrl: String?, format: String?) {
             launchDownloadInternal(downloadId, cleanUrl, format, null, null, null, null)
