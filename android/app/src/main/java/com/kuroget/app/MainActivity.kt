@@ -17,6 +17,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
 import android.webkit.WebChromeClient
@@ -29,18 +30,27 @@ import androidx.webkit.WebViewAssetLoader
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLDecoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -49,6 +59,13 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : Activity() {
+
+    companion object {
+        private const val REMOTE_RULES_URL =
+            "https://raw.githubusercontent.com/yasimm2024-rgb/KuroGet/main/rules.json"
+        private const val DEFAULT_MOBILE_UA =
+            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    }
 
     private var webView: WebView? = null
     private var engineReady = false
@@ -78,6 +95,15 @@ class MainActivity : Activity() {
         val thumbnail: String,
         val mediaType: String,
         val customFilename: String = ""
+    )
+
+    data class SniffResult(
+        val mediaUrl: String,
+        val referer: String,
+        val userAgent: String,
+        val cookie: String,
+        val pageTitle: String = "",
+        val thumbnail: String = ""
     )
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -136,7 +162,7 @@ class MainActivity : Activity() {
         wv.loadUrl("https://appassets.androidplatform.net/index.html")
 
         handleIncomingIntent(intent)
-        initEngineAndAutoUpdate()
+        initEngineAndRemoteRules()
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -152,7 +178,7 @@ class MainActivity : Activity() {
     private fun showToast(msg: String) {
         runOnUiThread {
             try {
-                Toast.makeText(applicationContext, msg, Toast.LENGTH_LONG).show()
+                Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
             } catch (_: Throwable) {
             }
         }
@@ -207,9 +233,13 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun initEngineAndAutoUpdate() {
+    // =========================================================================
+    // ENGINE INIT, SILENT 24H AUTO-UPDATE & GLOBAL REMOTE rules.json
+    // =========================================================================
+    private fun initEngineAndRemoteRules() {
         scope.launch {
-            delay(600)
+            delay(500)
+            refreshRemoteRulesIfNeeded()
             try {
                 YoutubeDL.getInstance().init(applicationContext)
                 FFmpeg.getInstance().init(applicationContext)
@@ -226,6 +256,103 @@ class MainActivity : Activity() {
                 engineInitError = "${t.javaClass.simpleName}: ${t.message}"
                 Log.e("KuroGet", "Engine init failed", t)
             }
+        }
+    }
+
+    private fun refreshRemoteRulesIfNeeded() {
+        val lastFetch = prefs.getLong("rules_fetch_ms", 0L)
+        val hoursSince = (System.currentTimeMillis() - lastFetch) / (1000 * 60 * 60)
+        if (lastFetch != 0L && hoursSince < 6) return
+        try {
+            val conn = (URL(REMOTE_RULES_URL).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("User-Agent", "KuroGet/1.0")
+            }
+            if (conn.responseCode == 200) {
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                JSONObject(body) // validate JSON before saving
+                prefs.edit()
+                    .putString("remote_rules_json", body)
+                    .putLong("rules_fetch_ms", System.currentTimeMillis())
+                    .apply()
+            }
+            conn.disconnect()
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun getCachedRules(): JSONObject? {
+        val raw = prefs.getString("remote_rules_json", null) ?: return null
+        return try {
+            JSONObject(raw)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun addArgsFromJsonArray(request: YoutubeDLRequest, arr: JSONArray?) {
+        if (arr == null) return
+        var i = 0
+        while (i < arr.length()) {
+            val token = arr.optString(i).trim()
+            if (token.isEmpty()) {
+                i++
+                continue
+            }
+            val next = if (i + 1 < arr.length()) arr.optString(i + 1).trim() else ""
+            if (token.startsWith("-") && next.isNotEmpty() && !next.startsWith("-")) {
+                request.addOption(token, next)
+                i += 2
+            } else {
+                request.addOption(token)
+                i++
+            }
+        }
+    }
+
+    private fun applyRemoteRules(request: YoutubeDLRequest, url: String, useFallback: Boolean) {
+        val lower = url.lowercase(Locale.US)
+        val rules = getCachedRules()
+        var customUaApplied = false
+
+        if (rules != null) {
+            addArgsFromJsonArray(request, rules.optJSONArray("globalArgs"))
+            val sites = rules.optJSONArray("sites")
+            if (sites != null) {
+                for (i in 0 until sites.length()) {
+                    val site = sites.optJSONObject(i) ?: continue
+                    val matches = site.optJSONArray("match") ?: continue
+                    var matched = false
+                    for (j in 0 until matches.length()) {
+                        val m = matches.optString(j).lowercase(Locale.US)
+                        if (m.isNotEmpty() && lower.contains(m)) {
+                            matched = true
+                            break
+                        }
+                    }
+                    if (matched) {
+                        val args = site.optJSONArray("args")
+                        if (args != null) {
+                            if (args.toString().contains("--user-agent")) customUaApplied = true
+                            addArgsFromJsonArray(request, args)
+                        }
+                        if (useFallback) {
+                            addArgsFromJsonArray(request, site.optJSONArray("fallbackArgs"))
+                        }
+                    }
+                }
+            }
+        } else {
+            request.addOption("--no-check-certificates")
+            if (useFallback && isYouTubeUrl(url)) {
+                request.addOption("--extractor-args", "youtube:player_client=android_vr,android,ios")
+            }
+        }
+
+        if (!customUaApplied && !isYouTubeUrl(url)) {
+            val defaultUa = rules?.optString("defaultUserAgent").takeIf { !it.isNullOrBlank() } ?: DEFAULT_MOBILE_UA
+            request.addOption("--user-agent", defaultUa)
         }
     }
 
@@ -252,15 +379,13 @@ class MainActivity : Activity() {
                 } catch (_: Throwable) {
                     null
                 } ?: "Updated"
-                showToast("Engine ready: $version")
                 if (notifyUi) {
+                    showToast("Engine updated: $version")
                     callJs("window.KuroBridge && window.KuroBridge.onEngineUpdateResult(true, ${JSONObject.quote(version)}, ${JSONObject.quote(formatIso(now))})")
                 }
-            } else {
-                showToast("Update failed: ${lastErr.take(90)}")
-                if (notifyUi) {
-                    callJs("window.KuroBridge && window.KuroBridge.onEngineUpdateResult(false, ${JSONObject.quote(lastErr)}, ${JSONObject.quote(formatIso(now))})")
-                }
+            } else if (notifyUi) {
+                showToast("Update failed")
+                callJs("window.KuroBridge && window.KuroBridge.onEngineUpdateResult(false, ${JSONObject.quote(lastErr)}, ${JSONObject.quote(formatIso(now))})")
             }
             updated
         }
@@ -282,6 +407,75 @@ class MainActivity : Activity() {
         return lower.contains("youtube.com") || lower.contains("youtu.be")
     }
 
+    private fun isDirectDownloadUrl(url: String): Boolean {
+        val path = url.lowercase(Locale.US).substringBefore("?").substringBefore("#")
+        val directExts = listOf(
+            ".mp4", ".m4v", ".mov", ".webm", ".mkv",
+            ".mp3", ".m4a", ".wav", ".ogg", ".flac", ".aac",
+            ".jpg", ".jpeg", ".png", ".webp", ".gif",
+            ".pdf", ".zip"
+        )
+        return directExts.any { path.endsWith(it) }
+    }
+
+    private fun isStreamPlaylistUrl(url: String): Boolean {
+        val lower = url.lowercase(Locale.US)
+        val path = lower.substringBefore("?").substringBefore("#")
+        return path.endsWith(".m3u8") || path.endsWith(".mpd") || lower.contains(".m3u8?")
+    }
+
+    private fun isGenericPlaceholderTitle(title: String): Boolean {
+        val t = title.trim()
+        return t.isEmpty() ||
+            t.equals("Media", ignoreCase = true) ||
+            t.startsWith("Loading ", ignoreCase = true) ||
+            t.endsWith(" media", ignoreCase = true)
+    }
+
+    private fun inferMediaTypeFromExt(ext: String, fallback: String): String {
+        return when (ext.lowercase(Locale.US)) {
+            "mp3", "m4a", "wav", "ogg", "flac", "aac" -> "audio"
+            "jpg", "jpeg", "png", "webp", "gif" -> "image"
+            "mp4", "m4v", "mov", "webm", "mkv" -> "video"
+            else -> fallback
+        }
+    }
+
+    private fun cleanDisplayTitle(rawName: String): String {
+        val decoded = try {
+            URLDecoder.decode(rawName, "UTF-8")
+        } catch (_: Throwable) {
+            rawName
+        }
+        return decoded
+            .substringBeforeLast(".")
+            .replace(Regex("_[a-zA-Z0-9_-]{8,15}$"), "")
+            .replace(Regex("[_]+"), " ")
+            .trim()
+            .ifBlank { "Saved Media" }
+            .take(80)
+    }
+
+    private fun pushMetaUpdate(
+        id: String,
+        title: String? = null,
+        thumbnail: String? = null,
+        duration: String? = null,
+        platform: String? = null,
+        mediaType: String? = null
+    ) {
+        val json = JSONObject().apply {
+            if (!title.isNullOrBlank()) put("title", title)
+            if (!thumbnail.isNullOrBlank()) put("thumbnail", thumbnail)
+            if (!duration.isNullOrBlank()) put("duration", duration)
+            if (!platform.isNullOrBlank()) put("platform", platform)
+            if (!mediaType.isNullOrBlank()) put("mediaType", mediaType)
+        }
+        if (json.length() > 0) {
+            callJs("window.KuroBridge && window.KuroBridge.onDownloadMetaUpdate(${JSONObject.quote(id)}, ${JSONObject.quote(json.toString())})")
+        }
+    }
+
     private fun callJs(script: String) {
         runOnUiThread {
             try {
@@ -298,7 +492,7 @@ class MainActivity : Activity() {
     }
 
     private fun formatDuration(totalSecs: Int): String {
-        if (totalSecs <= 0) return "0:00"
+        if (totalSecs <= 0) return ""
         val hrs = totalSecs / 3600
         val mins = (totalSecs % 3600) / 60
         val secs = totalSecs % 60
@@ -316,7 +510,11 @@ class MainActivity : Activity() {
         val ext = sourceFile.extension.lowercase(Locale.US).ifBlank { "mp4" }
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
 
-        val displayName = if (preferredName.isNotBlank() && !preferredName.endsWith("_media.$ext", ignoreCase = true)) {
+        val usePreferred = preferredName.isNotBlank() &&
+            !preferredName.startsWith("Loading_", ignoreCase = true) &&
+            !preferredName.endsWith("_media.$ext", ignoreCase = true)
+
+        val displayName = if (usePreferred) {
             val base = preferredName.substringBeforeLast(".").replace(Regex("[^a-zA-Z0-9._-]"), "_").take(60)
             if (base.isNotBlank()) "$base.$ext" else sourceFile.name
         } else {
@@ -354,35 +552,282 @@ class MainActivity : Activity() {
         }
     }
 
+    // =========================================================================
+    // LAYER 1: INSTANT DIRECT HTTP DOWNLOADER
+    // =========================================================================
+    private fun downloadDirectHttp(
+        task: DownloadTask,
+        targetUrl: String,
+        headers: Map<String, String>,
+        tempDir: File
+    ): File? {
+        var currentUrl = targetUrl
+        var conn: HttpURLConnection? = null
+        try {
+            var hops = 0
+            while (hops < 6) {
+                conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    connectTimeout = 20000
+                    readTimeout = 25000
+                    setRequestProperty("User-Agent", headers["User-Agent"] ?: DEFAULT_MOBILE_UA)
+                    headers["Referer"]?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Referer", it) }
+                    headers["Cookie"]?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
+                }
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val loc = conn.getHeaderField("Location") ?: break
+                    conn.disconnect()
+                    currentUrl = URL(URL(currentUrl), loc).toString()
+                    hops++
+                } else {
+                    break
+                }
+            }
+
+            val activeConn = conn ?: return null
+            if (activeConn.responseCode !in 200..299) return null
+
+            val contentType = activeConn.contentType?.lowercase(Locale.US).orEmpty()
+            if (contentType.startsWith("text/html")) return null
+
+            val disposition = activeConn.getHeaderField("Content-Disposition").orEmpty()
+            val dispName = Regex("""filename\*?=(?:UTF-8''|")?([^";]+)""", RegexOption.IGNORE_CASE)
+                .find(disposition)?.groupValues?.get(1)?.trim()
+
+            val urlFileName = currentUrl.substringBefore("?").substringBefore("#").substringAfterLast("/")
+            val mimeExt = MimeTypeMap.getSingleton()
+                .getExtensionFromMimeType(contentType.substringBefore(";").trim())
+            var fileName = (dispName?.takeIf { it.isNotBlank() } ?: urlFileName)
+                .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                .take(70)
+            if (fileName.isBlank() || !fileName.contains(".")) {
+                val ext = mimeExt ?: "mp4"
+                fileName = "kuroget_${System.currentTimeMillis()}.$ext"
+            }
+
+            val ext = fileName.substringAfterLast(".", "mp4")
+            val resolvedTitle = if (isGenericPlaceholderTitle(task.title)) cleanDisplayTitle(fileName) else task.title
+            pushMetaUpdate(
+                id = task.id,
+                title = resolvedTitle,
+                mediaType = inferMediaTypeFromExt(ext, task.mediaType)
+            )
+
+            val outFile = File(tempDir, fileName)
+            val totalBytes = activeConn.contentLengthLong
+            var downloaded = 0L
+            var lastUiMs = 0L
+            var lastBytes = 0L
+
+            activeConn.inputStream.use { input ->
+                FileOutputStream(outFile).use { output ->
+                    val buf = ByteArray(16384)
+                    while (true) {
+                        if (cancelledIds.contains(task.id) || pausedIds.contains(task.id)) {
+                            outFile.delete()
+                            return null
+                        }
+                        val read = input.read(buf)
+                        if (read == -1) break
+                        output.write(buf, 0, read)
+                        downloaded += read
+
+                        val now = System.currentTimeMillis()
+                        if (now - lastUiMs >= 350) {
+                            val dtSec = ((now - lastUiMs).coerceAtLeast(1)) / 1000.0
+                            val bps = (downloaded - lastBytes) / dtSec
+                            val speed = when {
+                                bps >= 1024 * 1024 -> String.format(Locale.US, "%.1f MB/s", bps / (1024.0 * 1024.0))
+                                bps >= 1024 -> String.format(Locale.US, "%.0f KB/s", bps / 1024.0)
+                                else -> ""
+                            }
+                            val pct = if (totalBytes > 0) {
+                                ((downloaded * 100.0) / totalBytes).coerceIn(2.0, 99.0)
+                            } else {
+                                ((downloaded / (1024.0 * 1024.0)) * 5.0).coerceIn(5.0, 92.0)
+                            }
+                            val pctStr = String.format(Locale.US, "%.1f", pct)
+                            callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, $pctStr, ${JSONObject.quote(speed)}, 'Downloading...')")
+                            lastUiMs = now
+                            lastBytes = downloaded
+                        }
+                    }
+                }
+            }
+            return if (outFile.exists() && outFile.length() > 0) outFile else null
+        } catch (_: Throwable) {
+            return null
+        } finally {
+            try {
+                conn?.disconnect()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    // =========================================================================
+    // LAYER 3: HIDDEN AUTO-SNIFFER FALLBACK (INVISIBLE WEBVIEW)
+    // =========================================================================
+    private fun isSniffableMediaUrl(url: String): Boolean {
+        val lower = url.lowercase(Locale.US)
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) return false
+        val blocked = listOf(
+            "doubleclick", "googlesyndication", "google-analytics", "googletagmanager",
+            "adservice", "/ads/", "favicon", "sprite", ".ts?", ".m4s", "pixel.", "analytics"
+        )
+        if (blocked.any { lower.contains(it) }) return false
+        val path = lower.substringBefore("?").substringBefore("#")
+        val exts = listOf(".mp4", ".m3u8", ".mpd", ".webm", ".m4v", ".mov", ".mp3", ".m4a")
+        if (exts.any { path.endsWith(it) }) return true
+        if (lower.contains("mime_type=video") || lower.contains("mime=video") ||
+            lower.contains(".mp4?") || lower.contains(".m3u8?")
+        ) {
+            return true
+        }
+        return false
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private suspend fun sniffMediaUrlFromPage(pageUrl: String): SniffResult? {
+        val deferred = CompletableDeferred<SniffResult?>()
+        var snifferWv: WebView? = null
+        val ua = DEFAULT_MOBILE_UA
+
+        try {
+            withContext(Dispatchers.Main) {
+                val wv = WebView(this@MainActivity).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    settings.userAgentString = ua
+                    settings.blockNetworkImage = true
+                    webChromeClient = WebChromeClient()
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldInterceptRequest(
+                            view: WebView,
+                            request: WebResourceRequest
+                        ): WebResourceResponse? {
+                            val reqUrl = request.url?.toString().orEmpty()
+                            if (!deferred.isCompleted && isSniffableMediaUrl(reqUrl)) {
+                                val cookie = try {
+                                    CookieManager.getInstance().getCookie(pageUrl).orEmpty()
+                                } catch (_: Throwable) {
+                                    ""
+                                }
+                                deferred.complete(SniffResult(reqUrl, pageUrl, ua, cookie))
+                            }
+                            return super.shouldInterceptRequest(view, request)
+                        }
+
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            super.onPageFinished(view, url)
+                            if (deferred.isCompleted || view == null) return
+                            val probeJs = """
+                                (function(){
+                                  try {
+                                    var v = document.querySelector('video[src], video source[src], audio[src], audio source[src]');
+                                    var src = v ? (v.currentSrc || v.src || v.getAttribute('src') || '') : '';
+                                    if (!src) {
+                                      var ogv = document.querySelector('meta[property="og:video:secure_url"], meta[property="og:video"], meta[name="twitter:player:stream"]');
+                                      if (ogv) src = ogv.getAttribute('content') || '';
+                                    }
+                                    var ogi = document.querySelector('meta[property="og:image"]');
+                                    var img = ogi ? (ogi.getAttribute('content') || '') : '';
+                                    var title = (document.title || '').trim();
+                                    return JSON.stringify({ src: src, title: title, img: img });
+                                  } catch(e) { return ''; }
+                                })();
+                            """.trimIndent()
+                            view.evaluateJavascript(probeJs) { raw ->
+                                if (deferred.isCompleted || raw.isNullOrBlank() || raw == "null") return@evaluateJavascript
+                                try {
+                                    val unquoted = JSONObject("{\"v\":$raw}").optString("v")
+                                    if (unquoted.isBlank()) return@evaluateJavascript
+                                    val obj = JSONObject(unquoted)
+                                    val src = obj.optString("src").trim()
+                                    if (src.startsWith("http://") || src.startsWith("https://")) {
+                                        val cookie = try {
+                                            CookieManager.getInstance().getCookie(pageUrl).orEmpty()
+                                        } catch (_: Throwable) {
+                                            ""
+                                        }
+                                        deferred.complete(
+                                            SniffResult(
+                                                mediaUrl = src,
+                                                referer = pageUrl,
+                                                userAgent = ua,
+                                                cookie = cookie,
+                                                pageTitle = obj.optString("title"),
+                                                thumbnail = obj.optString("img")
+                                            )
+                                        )
+                                    }
+                                } catch (_: Throwable) {
+                                }
+                            }
+                        }
+                    }
+                }
+                snifferWv = wv
+                wv.loadUrl(pageUrl)
+            }
+            return withTimeoutOrNull(9000L) { deferred.await() }
+        } catch (_: Throwable) {
+            return null
+        } finally {
+            withContext(NonCancellable + Dispatchers.Main) {
+                try {
+                    snifferWv?.stopLoading()
+                    snifferWv?.webViewClient = WebViewClient()
+                    snifferWv?.loadUrl("about:blank")
+                    snifferWv?.destroy()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // LIVE METADATA FETCHER (REPLACES PLACEHOLDER TITLE & THUMBNAIL)
+    // =========================================================================
+    private fun fetchAndPushQuickMeta(task: DownloadTask) {
+        scope.launch {
+            try {
+                if (!engineReady || isDirectDownloadUrl(task.url)) return@launch
+                val req = YoutubeDLRequest(task.url)
+                applyRemoteRules(req, task.url, useFallback = false)
+                req.addOption("--no-playlist")
+                req.addOption("--no-warnings")
+                req.addOption("--socket-timeout", "12")
+                val info = YoutubeDL.getInstance().getInfo(req)
+                val realTitle = info.title?.takeIf { it.isNotBlank() }
+                val realThumb = info.thumbnail?.takeIf { it.isNotBlank() }
+                val realDur = formatDuration(info.duration)
+                pushMetaUpdate(
+                    id = task.id,
+                    title = realTitle,
+                    thumbnail = realThumb,
+                    duration = realDur,
+                    platform = info.extractor?.takeIf { it.isNotBlank() }
+                )
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    // =========================================================================
+    // MASTER 4-STEP DOWNLOAD PIPELINE
+    // =========================================================================
     private suspend fun executeDownload(
         task: DownloadTask,
         allowAutoRetry: Boolean,
         isResume: Boolean = false,
-        useFallbackClient: Boolean = false
+        useFallbackClient: Boolean = false,
+        allowSniffer: Boolean = true,
+        overrideUrl: String? = null,
+        extraHeaders: Map<String, String> = emptyMap()
     ) {
-        var waitInit = 0
-        while (!engineReady && engineInitError == null && waitInit < 40) {
-            delay(300)
-            waitInit++
-        }
-
-        if (!engineReady) {
-            val err = engineInitError ?: "Engine not ready yet."
-            showToast(err)
-            callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote(err)}, false)")
-            return
-        }
-
-        // Wait if startup update is running, or force first-time update off old bundled 2025 version
-        if (updateMutex.isLocked || (prefs.getBoolean("auto_update", true) && prefs.getLong("last_update_ms", 0L) == 0L)) {
-            callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 1, '', 'Updating engine...')")
-            if (prefs.getLong("last_update_ms", 0L) == 0L) {
-                runEngineUpdate(notifyUi = false)
-            } else {
-                updateMutex.withLock { /* wait until ongoing update completes */ }
-            }
-        }
-
         if (prefs.getBoolean("wifi_only", false) && !isOnWifi()) {
             val err = "Wi-Fi Only mode is enabled in Settings."
             showToast(err)
@@ -390,14 +835,63 @@ class MainActivity : Activity() {
             return
         }
 
-        activeDownloads.incrementAndGet()
+        val targetUrl = overrideUrl ?: task.url
         val safeId = task.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")
         val baseWork = getExternalFilesDir(null) ?: cacheDir
         val tempDir = File(baseWork, "dl_$safeId")
         if (!isResume && tempDir.exists()) tempDir.deleteRecursively()
         if (!tempDir.exists()) tempDir.mkdirs()
 
-        val request = YoutubeDLRequest(task.url)
+        // --- LAYER 1: Direct File Link ---
+        if (isDirectDownloadUrl(targetUrl)) {
+            activeDownloads.incrementAndGet()
+            try {
+                callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 2, '', 'Connecting...')")
+                val directFile = downloadDirectHttp(task, targetUrl, extraHeaders, tempDir)
+                if (pausedIds.contains(task.id) || cancelledIds.remove(task.id)) {
+                    tempDir.deleteRecursively()
+                    return
+                }
+                if (directFile != null && directFile.exists()) {
+                    val sizeText = formatSize(directFile.length())
+                    val realTitle = if (isGenericPlaceholderTitle(task.title)) cleanDisplayTitle(directFile.name) else task.title
+                    val savedPath = saveToPublicDownloads(directFile, task.customFilename)
+                    tempDir.deleteRecursively()
+                    callJs("window.KuroBridge && window.KuroBridge.onDownloadComplete(${JSONObject.quote(task.id)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(sizeText)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(realTitle)})")
+                    showToast("Saved to Downloads/KuroGet")
+                    return
+                }
+            } finally {
+                if (activeDownloads.get() > 0) activeDownloads.decrementAndGet()
+            }
+        }
+
+        // --- LAYER 2: Smart yt-dlp + Remote rules.json ---
+        var waitInit = 0
+        while (!engineReady && engineInitError == null && waitInit < 40) {
+            delay(300)
+            waitInit++
+        }
+        if (!engineReady) {
+            val err = engineInitError ?: "Engine not ready yet."
+            showToast(err)
+            callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote(err)}, false)")
+            return
+        }
+
+        // Silent wait only if a scheduled 24h update is already running
+        if (updateMutex.isLocked) {
+            callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 1, '', 'Preparing...')")
+            updateMutex.withLock { }
+        }
+
+        // Pull real title + thumbnail concurrently when launched via One-Tap Orb
+        if (overrideUrl == null && allowAutoRetry && isGenericPlaceholderTitle(task.title)) {
+            fetchAndPushQuickMeta(task)
+        }
+
+        activeDownloads.incrementAndGet()
+        val request = YoutubeDLRequest(targetUrl)
         val fmt = task.format.lowercase(Locale.US)
         when {
             fmt.contains("audio") || fmt.contains("mp3") -> {
@@ -405,11 +899,11 @@ class MainActivity : Activity() {
                 request.addOption("--audio-format", "mp3")
             }
             fmt.contains("1080") -> {
-                request.addOption("-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best[height<=1080]/best")
+                request.addOption("-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/bestvideo[height<=1080]+bestaudio/best[height<=1080]/best")
                 request.addOption("--merge-output-format", "mp4")
             }
             fmt.contains("720") -> {
-                request.addOption("-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[height<=720]/best")
+                request.addOption("-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/bestvideo[height<=720]+bestaudio/best[height<=720]/best")
                 request.addOption("--merge-output-format", "mp4")
             }
             else -> {
@@ -417,9 +911,12 @@ class MainActivity : Activity() {
                 request.addOption("--merge-output-format", "mp4")
             }
         }
-        if (useFallbackClient && isYouTubeUrl(task.url)) {
-            request.addOption("--extractor-args", "youtube:player_client=android_vr,android,ios")
-        }
+
+        applyRemoteRules(request, targetUrl, useFallbackClient)
+        extraHeaders["Referer"]?.takeIf { it.isNotBlank() }?.let { request.addOption("--referer", it) }
+        extraHeaders["User-Agent"]?.takeIf { it.isNotBlank() }?.let { request.addOption("--user-agent", it) }
+        extraHeaders["Cookie"]?.takeIf { it.isNotBlank() }?.let { request.addOption("--add-header", "Cookie:$it") }
+
         request.addOption("--force-ipv4")
         request.addOption("--no-warnings")
         request.addOption("--no-playlist")
@@ -428,12 +925,13 @@ class MainActivity : Activity() {
         request.addOption("--restrict-filenames")
         request.addOption("--no-mtime")
         request.addOption("--socket-timeout", "25")
-        request.addOption("--retries", "3")
-        request.addOption("-o", File(tempDir, "%(title).50s_%(id)s.%(ext)s").absolutePath)
+        request.addOption("--retries", "2")
+        request.addOption("-o", File(tempDir, "%(title).55s_%(id)s.%(ext)s").absolutePath)
 
         callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 2, '', 'Connecting...')")
 
-        var shouldRetry = false
+        var shouldRetryEngine = false
+        var shouldTrySniffer = false
         var finalErrorMsg = ""
 
         try {
@@ -468,37 +966,105 @@ class MainActivity : Activity() {
             if (outputFile != null && outputFile.exists()) {
                 callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 100, '', 'Saving...')")
                 val sizeText = formatSize(outputFile.length())
+                val realTitle = if (isGenericPlaceholderTitle(task.title)) cleanDisplayTitle(outputFile.name) else task.title
                 val savedPath = saveToPublicDownloads(outputFile, task.customFilename)
                 tempDir.deleteRecursively()
-                callJs("window.KuroBridge && window.KuroBridge.onDownloadComplete(${JSONObject.quote(task.id)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(sizeText)}, ${JSONObject.quote(savedPath)})")
+                callJs("window.KuroBridge && window.KuroBridge.onDownloadComplete(${JSONObject.quote(task.id)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(sizeText)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(realTitle)})")
                 showToast("Saved to Downloads/KuroGet")
+                return
             } else {
                 tempDir.deleteRecursively()
-                val err = "Downloaded file not found."
-                showToast(err)
-                callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote(err)}, false)")
+                finalErrorMsg = "Downloaded file not found."
             }
         } catch (t: Throwable) {
             if (pausedIds.contains(task.id)) return
             tempDir.deleteRecursively()
             if (cancelledIds.remove(task.id)) return
 
+            finalErrorMsg = extractCleanError(t.message)
             if (allowAutoRetry) {
-                shouldRetry = true
-            } else {
-                finalErrorMsg = extractCleanError(t.message)
+                shouldRetryEngine = true
+            } else if (allowSniffer && !isYouTubeUrl(targetUrl)) {
+                shouldTrySniffer = true
             }
         } finally {
-            if (activeDownloads.get() > 0) {
-                activeDownloads.decrementAndGet()
+            if (activeDownloads.get() > 0) activeDownloads.decrementAndGet()
+        }
+
+        // Smart retry (with 12h update cooldown — never spams engine updates)
+        if (shouldRetryEngine) {
+            val lastUpdate = prefs.getLong("last_update_ms", 0L)
+            val hoursSince = (System.currentTimeMillis() - lastUpdate) / (1000 * 60 * 60)
+            if (prefs.getBoolean("auto_update", true) && (lastUpdate == 0L || hoursSince >= 12)) {
+                callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 2, '', 'Retrying...')")
+                runEngineUpdate(notifyUi = false)
+            } else {
+                callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 2, '', 'Trying fallback...')")
+            }
+            executeDownload(
+                task = task,
+                allowAutoRetry = false,
+                isResume = false,
+                useFallbackClient = true,
+                allowSniffer = allowSniffer
+            )
+            return
+        }
+
+        // --- LAYER 3: Hidden Auto-Sniffer Fallback ---
+        if (shouldTrySniffer) {
+            callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 3, '', 'Deep scanning page...')")
+            val sniffed = sniffMediaUrlFromPage(task.url)
+            if (sniffed != null && sniffed.mediaUrl.isNotBlank()) {
+                if (sniffed.pageTitle.isNotBlank() || sniffed.thumbnail.isNotBlank()) {
+                    pushMetaUpdate(
+                        id = task.id,
+                        title = sniffed.pageTitle.takeIf { it.isNotBlank() },
+                        thumbnail = sniffed.thumbnail.takeIf { it.isNotBlank() }
+                    )
+                }
+                val sniffHeaders = mapOf(
+                    "Referer" to sniffed.referer,
+                    "User-Agent" to sniffed.userAgent,
+                    "Cookie" to sniffed.cookie
+                )
+                if (isStreamPlaylistUrl(sniffed.mediaUrl)) {
+                    executeDownload(
+                        task = task,
+                        allowAutoRetry = false,
+                        isResume = false,
+                        useFallbackClient = false,
+                        allowSniffer = false,
+                        overrideUrl = sniffed.mediaUrl,
+                        extraHeaders = sniffHeaders
+                    )
+                    return
+                } else {
+                    activeDownloads.incrementAndGet()
+                    val sniffDir = File(baseWork, "dl_snf_$safeId")
+                    if (sniffDir.exists()) sniffDir.deleteRecursively()
+                    sniffDir.mkdirs()
+                    try {
+                        val file = downloadDirectHttp(task, sniffed.mediaUrl, sniffHeaders, sniffDir)
+                        if (file != null && file.exists()) {
+                            val sizeText = formatSize(file.length())
+                            val realTitle = sniffed.pageTitle.takeIf { it.isNotBlank() }
+                                ?: cleanDisplayTitle(file.name)
+                            val savedPath = saveToPublicDownloads(file, task.customFilename)
+                            sniffDir.deleteRecursively()
+                            callJs("window.KuroBridge && window.KuroBridge.onDownloadComplete(${JSONObject.quote(task.id)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(sizeText)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(realTitle)})")
+                            showToast("Saved to Downloads/KuroGet")
+                            return
+                        }
+                    } finally {
+                        sniffDir.deleteRecursively()
+                        if (activeDownloads.get() > 0) activeDownloads.decrementAndGet()
+                    }
+                }
             }
         }
 
-        if (shouldRetry) {
-            callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote("Updating engine & retrying...")}, true)")
-            runEngineUpdate(notifyUi = false)
-            executeDownload(task, allowAutoRetry = false, isResume = false, useFallbackClient = true)
-        } else if (finalErrorMsg.isNotEmpty()) {
+        if (finalErrorMsg.isNotEmpty()) {
             showToast(finalErrorMsg)
             callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote(finalErrorMsg)}, false)")
         }
@@ -526,13 +1092,12 @@ class MainActivity : Activity() {
             id = id,
             url = url,
             format = format ?: "best",
-            title = title ?: "Media",
+            title = title ?: "Loading media...",
             thumbnail = thumbnail ?: "",
             mediaType = mediaType ?: "video",
             customFilename = customFilename ?: ""
         )
         downloadMeta[id] = task
-        showToast("Starting download...")
         scope.launch {
             executeDownload(task, allowAutoRetry = true, isResume = false)
         }
@@ -544,6 +1109,23 @@ class MainActivity : Activity() {
         fun fetchMediaInfo(cleanUrl: String?) {
             val url = cleanUrl?.trim().orEmpty()
             scope.launch {
+                if (isDirectDownloadUrl(url)) {
+                    val fileName = url.substringBefore("?").substringAfterLast("/")
+                    val ext = fileName.substringAfterLast(".", "mp4")
+                    val json = JSONObject().apply {
+                        put("url", url)
+                        put("cleanUrl", url)
+                        put("title", cleanDisplayTitle(fileName))
+                        put("thumbnail", "")
+                        put("duration", "")
+                        put("author", "Direct Link")
+                        put("platform", "Direct Link")
+                        put("mediaType", inferMediaTypeFromExt(ext, "video"))
+                    }
+                    callJs("window.KuroBridge && window.KuroBridge.onMediaInfoResult(${JSONObject.quote(json.toString())})")
+                    return@launch
+                }
+
                 var waits = 0
                 while (!engineReady && engineInitError == null && waits < 35) {
                     delay(300)
@@ -557,7 +1139,11 @@ class MainActivity : Activity() {
                     updateMutex.withLock { }
                 }
                 try {
-                    val info = YoutubeDL.getInstance().getInfo(url)
+                    val req = YoutubeDLRequest(url)
+                    applyRemoteRules(req, url, useFallback = false)
+                    req.addOption("--no-playlist")
+                    req.addOption("--no-warnings")
+                    val info = YoutubeDL.getInstance().getInfo(req)
                     val json = JSONObject().apply {
                         put("url", url)
                         put("cleanUrl", url)
@@ -708,6 +1294,7 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun updateEngine() {
             scope.launch {
+                refreshRemoteRulesIfNeeded()
                 runEngineUpdate(notifyUi = true)
             }
         }
