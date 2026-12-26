@@ -109,6 +109,18 @@ function loadKuroGetCore() {
       ) => Array<Record<string, unknown>>;
       defaultFolderForType: (mediaType: string) => string;
       addRecentLink: (list: Array<{ url: string; platform: string }>, url: string, platform: string, maxCount?: number) => Array<{ url: string; platform: string }>;
+      mergeAutoBatchLinks: (
+        existingList: Array<{ cleanUrl: string; platform: string; addedAt?: number }>,
+        rawText: string,
+        maxCount?: number
+      ) => {
+        queue: Array<{ cleanUrl: string; platform: string; addedAt?: number }>;
+        added: Array<{ cleanUrl: string; platform: string; addedAt?: number }>;
+      };
+      removeAutoBatchLink: (
+        existingList: Array<{ cleanUrl: string; platform: string; addedAt?: number }>,
+        cleanUrl: string
+      ) => Array<{ cleanUrl: string; platform: string; addedAt?: number }>;
       shouldQueueForWifi: (wifiOnly: boolean, onWifi: boolean) => boolean;
       getPlanCatalog: () => Record<string, { id: string; limitDisplay: string; unit: string; adsRequired: number; features: Array<{ label: string; included: boolean }> }>;
       generateWaveformBars: (seed: string, count?: number) => number[];
@@ -555,5 +567,30 @@ test('Turn 6 helpers: quota tone, smart pass promo, Downloads strip, expiry aler
   assert.equal(core.shouldPlaySfx({ soundEffects: true }, 'complete'), true);
   assert.equal(core.shouldPlaySfx({ soundEffects: false }, 'complete'), false);
   assert.equal(core.shouldPlaySfx({ soundEffects: true }, 'unknown'), false);
+});
+
+test('Auto-Batch Queue helpers merge, deduplicate, cap, and remove links cleanly', () => {
+  const { core } = loadKuroGetCore();
+  const r1 = core.mergeAutoBatchLinks([], 'https://www.youtube.com/watch?v=abc123&utm_source=x', 3);
+  assert.equal(r1.queue.length, 1);
+  assert.equal(r1.added.length, 1);
+  assert.equal(r1.queue[0].platform, 'YouTube');
+  assert.ok(!r1.queue[0].cleanUrl.includes('utm_source'));
+
+  const r2 = core.mergeAutoBatchLinks(
+    r1.queue,
+    'https://www.youtube.com/watch?v=abc123\nhttps://www.tiktok.com/@demo/video/2\nhttps://www.instagram.com/reel/xyz/',
+    3
+  );
+  assert.equal(r2.added.length, 2);
+  assert.equal(r2.queue.length, 3);
+
+  const r3 = core.mergeAutoBatchLinks(r2.queue, 'https://x.com/user/status/999', 3);
+  assert.equal(r3.added.length, 0);
+  assert.equal(r3.queue.length, 3);
+
+  const removed = core.removeAutoBatchLink(r3.queue, r2.queue[1].cleanUrl);
+  assert.equal(removed.length, 2);
+  assert.ok(removed.every((item: { cleanUrl: string }) => item.cleanUrl !== r2.queue[1].cleanUrl));
 });
 
