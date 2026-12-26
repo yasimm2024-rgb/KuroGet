@@ -24,6 +24,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.webkit.WebViewAssetLoader
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
@@ -43,6 +44,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : Activity() {
 
@@ -51,6 +54,9 @@ class MainActivity : Activity() {
     private var engineInitError: String? = null
     private var pendingSharedText: String? = null
     private var lastDetectedClipboard: String? = null
+
+    private val isUpdatingEngine = AtomicBoolean(false)
+    private val activeDownloads = AtomicInteger(0)
 
     private val errorHandler = CoroutineExceptionHandler { _, throwable ->
         engineInitError = "${throwable.javaClass.simpleName}: ${throwable.message}"
@@ -140,6 +146,15 @@ class MainActivity : Activity() {
         if (hasFocus) checkClipboardForUrl()
     }
 
+    private fun showToast(msg: String) {
+        runOnUiThread {
+            try {
+                Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     private fun handleIncomingIntent(intent: Intent?) {
         try {
             if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
@@ -182,17 +197,19 @@ class MainActivity : Activity() {
 
     private fun initEngineAndAutoUpdate() {
         scope.launch {
-            delay(1500)
+            delay(800)
             try {
                 YoutubeDL.getInstance().init(applicationContext)
                 FFmpeg.getInstance().init(applicationContext)
                 engineReady = true
                 engineInitError = null
 
+                // Wait a few seconds so startup update never clashes with immediate user download
+                delay(5000)
                 val autoUpdate = prefs.getBoolean("auto_update", true)
                 val lastUpdate = prefs.getLong("last_update_ms", 0L)
                 val hoursSince = (System.currentTimeMillis() - lastUpdate) / (1000 * 60 * 60)
-                if (autoUpdate && hoursSince >= 24) {
+                if (autoUpdate && hoursSince >= 24 && activeDownloads.get() == 0) {
                     runEngineUpdate(notifyUi = false)
                 }
             } catch (t: Throwable) {
@@ -203,6 +220,7 @@ class MainActivity : Activity() {
     }
 
     private fun runEngineUpdate(notifyUi: Boolean) {
+        if (!isUpdatingEngine.compareAndSet(false, true)) return
         try {
             YoutubeDL.getInstance().updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel.NIGHTLY)
             val now = System.currentTimeMillis()
@@ -216,6 +234,8 @@ class MainActivity : Activity() {
             if (notifyUi) {
                 callJs("window.KuroBridge && window.KuroBridge.onEngineUpdateResult(false, ${JSONObject.quote(t.message ?: "Update failed")}, ${JSONObject.quote(formatIso(System.currentTimeMillis()))})")
             }
+        } finally {
+            isUpdatingEngine.set(false)
         }
     }
 
@@ -295,18 +315,39 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun executeDownload(task: DownloadTask, allowAutoRetry: Boolean) {
+    private suspend fun executeDownload(task: DownloadTask, allowAutoRetry: Boolean) {
+        var waitInit = 0
+        while (!engineReady && engineInitError == null && waitInit < 30) {
+            delay(300)
+            waitInit++
+        }
+
         if (!engineReady) {
-            callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote(engineInitError ?: "Engine is still starting, try again in 5s.")}, false)")
+            val err = engineInitError ?: "Engine not ready yet."
+            showToast(err)
+            callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote(err)}, false)")
             return
+        }
+
+        // Wait cleanly if a background engine update is currently finishing
+        var waitUpd = 0
+        while (isUpdatingEngine.get() && waitUpd < 60) {
+            callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 1, '', 'Updating engine...')")
+            delay(500)
+            waitUpd++
         }
 
         if (prefs.getBoolean("wifi_only", false) && !isOnWifi()) {
-            callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote("Wi-Fi Only mode is enabled in Settings.")}, false)")
+            val err = "Wi-Fi Only mode is enabled in Settings."
+            showToast(err)
+            callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote(err)}, false)")
             return
         }
 
-        val tempDir = File(cacheDir, "dl_${task.id}")
+        activeDownloads.incrementAndGet()
+        val safeId = task.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        val baseWork = getExternalFilesDir(null) ?: cacheDir
+        val tempDir = File(baseWork, "dl_$safeId")
         if (tempDir.exists()) tempDir.deleteRecursively()
         tempDir.mkdirs()
 
@@ -318,26 +359,38 @@ class MainActivity : Activity() {
                 request.addOption("--audio-format", "mp3")
             }
             fmt.contains("1080") -> {
-                request.addOption("-f", "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best")
+                request.addOption("-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[height<=1080]/best")
                 request.addOption("--merge-output-format", "mp4")
             }
             fmt.contains("720") -> {
-                request.addOption("-f", "bestvideo[height<=720]+bestaudio/best[height<=720]/best")
+                request.addOption("-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=720]+bestaudio/best[height<=720]/best")
                 request.addOption("--merge-output-format", "mp4")
             }
             else -> {
-                request.addOption("-f", "bestvideo+bestaudio/best")
+                request.addOption("-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best")
                 request.addOption("--merge-output-format", "mp4")
             }
         }
+        request.addOption("--no-playlist")
+        request.addOption("--newline")
+        request.addOption("--restrict-filenames")
         request.addOption("--no-mtime")
-        request.addOption("-o", File(tempDir, "%(title).60s_%(id)s.%(ext)s").absolutePath)
+        request.addOption("--socket-timeout", "20")
+        request.addOption("--retries", "3")
+        request.addOption("-o", File(tempDir, "%(title).50s_%(id)s.%(ext)s").absolutePath)
+
+        callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 2, '', 'Connecting...')")
 
         try {
             YoutubeDL.getInstance().execute(request, task.id) { progress, eta, line ->
-                val pct = progress.coerceIn(0f, 100f)
+                val pct = if (progress < 0f) 2f else progress.coerceIn(2f, 99f)
                 val speed = Regex("""([0-9.]+[KMG]i?B/s)""").find(line)?.groupValues?.get(1) ?: ""
-                val status = if (pct >= 99f) "Finalizing..." else if (eta > 0) "ETA ${eta}s" else "Downloading..."
+                val status = when {
+                    line.contains("Merger", ignoreCase = true) || line.contains("ffmpeg", ignoreCase = true) -> "Merging..."
+                    progress < 0f -> "Preparing..."
+                    eta > 0 -> "ETA ${eta}s"
+                    else -> "Downloading..."
+                }
                 callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, $pct, ${JSONObject.quote(speed)}, ${JSONObject.quote(status)})")
             }
 
@@ -346,15 +399,27 @@ class MainActivity : Activity() {
                 return
             }
 
-            val outputFile = tempDir.listFiles()?.maxByOrNull { it.lastModified() }
+            val outputFile = tempDir.listFiles()
+                ?.filter {
+                    it.isFile &&
+                        !it.name.endsWith(".part") &&
+                        !it.name.endsWith(".ytdl") &&
+                        !it.name.endsWith(".tmp")
+                }
+                ?.maxByOrNull { it.length() }
+
             if (outputFile != null && outputFile.exists()) {
+                callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 100, '', 'Saving...')")
                 val sizeText = formatSize(outputFile.length())
                 val savedPath = saveToPublicDownloads(outputFile)
                 tempDir.deleteRecursively()
                 callJs("window.KuroBridge && window.KuroBridge.onDownloadComplete(${JSONObject.quote(task.id)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(sizeText)})")
+                showToast("Saved to Downloads/KuroGet")
             } else {
                 tempDir.deleteRecursively()
-                callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote("File not found after download.")}, false)")
+                val err = "Downloaded file not found."
+                showToast(err)
+                callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote(err)}, false)")
             }
         } catch (t: Throwable) {
             tempDir.deleteRecursively()
@@ -363,17 +428,57 @@ class MainActivity : Activity() {
             if (allowAutoRetry) {
                 callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote("Updating engine & retrying...")}, true)")
                 runEngineUpdate(notifyUi = false)
+                activeDownloads.decrementAndGet()
                 executeDownload(task, allowAutoRetry = false)
+                return
             } else {
-                callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote(t.message ?: "Download failed")}, false)")
+                val errMsg = (t.message ?: "Download failed").take(140)
+                showToast("Error: $errMsg")
+                callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(task.id)}, ${JSONObject.quote(errMsg)}, false)")
             }
+        } finally {
+            if (activeDownloads.get() > 0) {
+                activeDownloads.decrementAndGet()
+            }
+        }
+    }
+
+    private fun launchDownloadInternal(
+        downloadId: String?,
+        cleanUrl: String?,
+        format: String?,
+        title: String?,
+        thumbnail: String?,
+        mediaType: String?
+    ) {
+        val id = downloadId?.takeIf { it.isNotBlank() } ?: "dl_${System.currentTimeMillis()}"
+        val url = cleanUrl?.trim().orEmpty()
+        if (url.isEmpty()) {
+            showToast("Empty URL")
+            callJs("window.KuroBridge && window.KuroBridge.onDownloadError(${JSONObject.quote(id)}, 'Empty URL', false)")
+            return
+        }
+        cancelledIds.remove(id)
+        val task = DownloadTask(
+            id = id,
+            url = url,
+            format = format ?: "best",
+            title = title ?: "Media",
+            thumbnail = thumbnail ?: "",
+            mediaType = mediaType ?: "video"
+        )
+        downloadMeta[id] = task
+        showToast("Starting download...")
+        scope.launch {
+            executeDownload(task, allowAutoRetry = true)
         }
     }
 
     inner class AndroidBridge {
 
         @JavascriptInterface
-        fun fetchMediaInfo(cleanUrl: String) {
+        fun fetchMediaInfo(cleanUrl: String?) {
+            val url = cleanUrl?.trim().orEmpty()
             scope.launch {
                 var waits = 0
                 while (!engineReady && engineInitError == null && waits < 35) {
@@ -385,9 +490,9 @@ class MainActivity : Activity() {
                     return@launch
                 }
                 try {
-                    val info = YoutubeDL.getInstance().getInfo(cleanUrl)
+                    val info = YoutubeDL.getInstance().getInfo(url)
                     val json = JSONObject().apply {
-                        put("url", cleanUrl)
+                        put("url", url)
                         put("title", info.title ?: "Untitled Media")
                         put("thumbnail", info.thumbnail ?: "")
                         put("duration", formatDuration(info.duration))
@@ -404,44 +509,47 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun startDownload(
-            downloadId: String,
-            cleanUrl: String,
-            format: String,
-            title: String,
-            thumbnail: String,
-            mediaType: String
+            downloadId: String?,
+            cleanUrl: String?,
+            format: String?,
+            title: String?,
+            thumbnail: String?,
+            mediaType: String?
         ) {
-            cancelledIds.remove(downloadId)
-            val task = DownloadTask(downloadId, cleanUrl, format, title, thumbnail, mediaType)
-            downloadMeta[downloadId] = task
-            scope.launch {
-                executeDownload(task, allowAutoRetry = true)
-            }
+            launchDownloadInternal(downloadId, cleanUrl, format, title, thumbnail, mediaType)
         }
 
         @JavascriptInterface
-        fun cancelDownload(downloadId: String) {
-            cancelledIds.add(downloadId)
+        fun startDownload(downloadId: String?, cleanUrl: String?, format: String?) {
+            launchDownloadInternal(downloadId, cleanUrl, format, null, null, null)
+        }
+
+        @JavascriptInterface
+        fun cancelDownload(downloadId: String?) {
+            val id = downloadId ?: return
+            cancelledIds.add(id)
             try {
-                YoutubeDL.getInstance().destroyProcessById(downloadId)
+                YoutubeDL.getInstance().destroyProcessById(id)
             } catch (_: Throwable) {
             }
         }
 
         @JavascriptInterface
-        fun retryDownload(downloadId: String) {
-            val task = downloadMeta[downloadId] ?: return
-            cancelledIds.remove(downloadId)
+        fun retryDownload(downloadId: String?) {
+            val id = downloadId ?: return
+            val task = downloadMeta[id] ?: return
+            cancelledIds.remove(id)
             scope.launch {
                 executeDownload(task, allowAutoRetry = true)
             }
         }
 
         @JavascriptInterface
-        fun openFile(filePath: String) {
+        fun openFile(filePath: String?) {
+            val path = filePath ?: return
             runOnUiThread {
                 try {
-                    val uri = Uri.parse(filePath)
+                    val uri = Uri.parse(path)
                     val intent = Intent(Intent.ACTION_VIEW).apply {
                         setDataAndType(uri, contentResolver.getType(uri) ?: "*/*")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -453,10 +561,11 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun shareFile(filePath: String) {
+        fun shareFile(filePath: String?) {
+            val path = filePath ?: return
             runOnUiThread {
                 try {
-                    val uri = Uri.parse(filePath)
+                    val uri = Uri.parse(path)
                     val intent = Intent(Intent.ACTION_SEND).apply {
                         type = contentResolver.getType(uri) ?: "*/*"
                         putExtra(Intent.EXTRA_STREAM, uri)
@@ -469,7 +578,7 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun openFolder(filePath: String) {
+        fun openFolder(filePath: String?) {
             runOnUiThread {
                 try {
                     val intent = Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)
@@ -480,10 +589,10 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun showRewardedAd(purpose: String, tierId: String) {
+        fun showRewardedAd(purpose: String?, tierId: String?) {
             scope.launch {
                 delay(1500)
-                callJs("window.KuroBridge && window.KuroBridge.onRewardedAdComplete(${JSONObject.quote(purpose)}, ${JSONObject.quote(tierId)}, true)")
+                callJs("window.KuroBridge && window.KuroBridge.onRewardedAdComplete(${JSONObject.quote(purpose ?: "pass")}, ${JSONObject.quote(tierId ?: "quick")}, true)")
             }
         }
 
