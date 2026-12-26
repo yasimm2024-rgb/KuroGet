@@ -65,6 +65,8 @@ class MainActivity : Activity() {
             "https://raw.githubusercontent.com/yasimm2024-rgb/KuroGet/main/rules.json"
         private const val DEFAULT_MOBILE_UA =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        private const val AUTO_UPDATE_INTERVAL_MS = 6L * 60L * 60L * 1000L // 6 hours silent check
+        private const val FAIL_UPDATE_COOLDOWN_MS = 30L * 60L * 1000L      // 30 mins on failure
     }
 
     private var webView: WebView? = null
@@ -234,12 +236,12 @@ class MainActivity : Activity() {
     }
 
     // =========================================================================
-    // ENGINE INIT, SILENT 24H AUTO-UPDATE & GLOBAL REMOTE rules.json
+    // ENGINE INIT, SILENT BACKGROUND AUTO-UPDATE & OPTIONAL GLOBAL rules.json
     // =========================================================================
     private fun initEngineAndRemoteRules() {
         scope.launch {
-            delay(500)
-            refreshRemoteRulesIfNeeded()
+            delay(400)
+            refreshRemoteRulesIfNeeded(force = false)
             try {
                 YoutubeDL.getInstance().init(applicationContext)
                 FFmpeg.getInstance().init(applicationContext)
@@ -247,9 +249,9 @@ class MainActivity : Activity() {
                 engineInitError = null
 
                 val autoUpdate = prefs.getBoolean("auto_update", true)
-                val lastUpdate = prefs.getLong("last_update_ms", 0L)
-                val hoursSince = (System.currentTimeMillis() - lastUpdate) / (1000 * 60 * 60)
-                if (autoUpdate && (lastUpdate == 0L || hoursSince >= 24)) {
+                val lastCheck = prefs.getLong("last_update_ms", 0L)
+                val elapsed = System.currentTimeMillis() - lastCheck
+                if (autoUpdate && (lastCheck == 0L || elapsed >= AUTO_UPDATE_INTERVAL_MS)) {
                     runEngineUpdate(notifyUi = false)
                 }
             } catch (t: Throwable) {
@@ -259,19 +261,19 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun refreshRemoteRulesIfNeeded() {
+    private fun refreshRemoteRulesIfNeeded(force: Boolean) {
         val lastFetch = prefs.getLong("rules_fetch_ms", 0L)
-        val hoursSince = (System.currentTimeMillis() - lastFetch) / (1000 * 60 * 60)
-        if (lastFetch != 0L && hoursSince < 6) return
+        val elapsed = System.currentTimeMillis() - lastFetch
+        if (!force && lastFetch != 0L && elapsed < 2L * 60L * 60L * 1000L) return
         try {
             val conn = (URL(REMOTE_RULES_URL).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000
-                readTimeout = 8000
+                connectTimeout = 7000
+                readTimeout = 7000
                 setRequestProperty("User-Agent", "KuroGet/1.0")
             }
             if (conn.responseCode == 200) {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
-                JSONObject(body) // validate JSON before saving
+                JSONObject(body)
                 prefs.edit()
                     .putString("remote_rules_json", body)
                     .putLong("rules_fetch_ms", System.currentTimeMillis())
@@ -311,10 +313,10 @@ class MainActivity : Activity() {
         }
     }
 
+    // Never forces a global User-Agent onto TikTok/Instagram/YouTube so yt-dlp's own extractors stay untouched
     private fun applyRemoteRules(request: YoutubeDLRequest, url: String, useFallback: Boolean) {
         val lower = url.lowercase(Locale.US)
         val rules = getCachedRules()
-        var customUaApplied = false
 
         if (rules != null) {
             addArgsFromJsonArray(request, rules.optJSONArray("globalArgs"))
@@ -332,11 +334,7 @@ class MainActivity : Activity() {
                         }
                     }
                     if (matched) {
-                        val args = site.optJSONArray("args")
-                        if (args != null) {
-                            if (args.toString().contains("--user-agent")) customUaApplied = true
-                            addArgsFromJsonArray(request, args)
-                        }
+                        addArgsFromJsonArray(request, site.optJSONArray("args"))
                         if (useFallback) {
                             addArgsFromJsonArray(request, site.optJSONArray("fallbackArgs"))
                         }
@@ -344,15 +342,15 @@ class MainActivity : Activity() {
                 }
             }
         } else {
-            request.addOption("--no-check-certificates")
             if (useFallback && isYouTubeUrl(url)) {
                 request.addOption("--extractor-args", "youtube:player_client=android_vr,android,ios")
             }
-        }
-
-        if (!customUaApplied && !isYouTubeUrl(url)) {
-            val defaultUa = rules?.optString("defaultUserAgent").takeIf { !it.isNullOrBlank() } ?: DEFAULT_MOBILE_UA
-            request.addOption("--user-agent", defaultUa)
+            if (lower.contains("snapchat.com") || lower.contains("pinterest.com") || lower.contains("pin.it")) {
+                request.addOption(
+                    "--user-agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                )
+            }
         }
     }
 
@@ -473,6 +471,30 @@ class MainActivity : Activity() {
         }
         if (json.length() > 0) {
             callJs("window.KuroBridge && window.KuroBridge.onDownloadMetaUpdate(${JSONObject.quote(id)}, ${JSONObject.quote(json.toString())})")
+        }
+    }
+
+    private fun tryReadAndPushInfoJson(taskId: String, tempDir: File): String? {
+        return try {
+            val infoFile = tempDir.listFiles()?.firstOrNull {
+                it.isFile && it.name.endsWith(".info.json") && it.length() > 20
+            } ?: return null
+            val obj = JSONObject(infoFile.readText())
+            val title = obj.optString("title").trim().takeIf { it.isNotBlank() }
+            val thumb = obj.optString("thumbnail").trim().takeIf { it.isNotBlank() }
+            val durSec = obj.optDouble("duration", 0.0).toInt()
+            val durStr = formatDuration(durSec)
+            val platform = obj.optString("extractor").trim().takeIf { it.isNotBlank() }
+            pushMetaUpdate(
+                id = taskId,
+                title = title,
+                thumbnail = thumb,
+                duration = durStr,
+                platform = platform
+            )
+            title
+        } catch (_: Throwable) {
+            null
         }
     }
 
@@ -789,34 +811,6 @@ class MainActivity : Activity() {
     }
 
     // =========================================================================
-    // LIVE METADATA FETCHER (REPLACES PLACEHOLDER TITLE & THUMBNAIL)
-    // =========================================================================
-    private fun fetchAndPushQuickMeta(task: DownloadTask) {
-        scope.launch {
-            try {
-                if (!engineReady || isDirectDownloadUrl(task.url)) return@launch
-                val req = YoutubeDLRequest(task.url)
-                applyRemoteRules(req, task.url, useFallback = false)
-                req.addOption("--no-playlist")
-                req.addOption("--no-warnings")
-                req.addOption("--socket-timeout", "12")
-                val info = YoutubeDL.getInstance().getInfo(req)
-                val realTitle = info.title?.takeIf { it.isNotBlank() }
-                val realThumb = info.thumbnail?.takeIf { it.isNotBlank() }
-                val realDur = formatDuration(info.duration)
-                pushMetaUpdate(
-                    id = task.id,
-                    title = realTitle,
-                    thumbnail = realThumb,
-                    duration = realDur,
-                    platform = info.extractor?.takeIf { it.isNotBlank() }
-                )
-            } catch (_: Throwable) {
-            }
-        }
-    }
-
-    // =========================================================================
     // MASTER 4-STEP DOWNLOAD PIPELINE
     // =========================================================================
     private suspend fun executeDownload(
@@ -866,7 +860,7 @@ class MainActivity : Activity() {
             }
         }
 
-        // --- LAYER 2: Smart yt-dlp + Remote rules.json ---
+        // --- LAYER 2: Pure yt-dlp + Optional Remote rules.json ---
         var waitInit = 0
         while (!engineReady && engineInitError == null && waitInit < 40) {
             delay(300)
@@ -879,15 +873,9 @@ class MainActivity : Activity() {
             return
         }
 
-        // Silent wait only if a scheduled 24h update is already running
         if (updateMutex.isLocked) {
             callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 1, '', 'Preparing...')")
             updateMutex.withLock { }
-        }
-
-        // Pull real title + thumbnail concurrently when launched via One-Tap Orb
-        if (overrideUrl == null && allowAutoRetry && isGenericPlaceholderTitle(task.title)) {
-            fetchAndPushQuickMeta(task)
         }
 
         activeDownloads.incrementAndGet()
@@ -917,6 +905,7 @@ class MainActivity : Activity() {
         extraHeaders["User-Agent"]?.takeIf { it.isNotBlank() }?.let { request.addOption("--user-agent", it) }
         extraHeaders["Cookie"]?.takeIf { it.isNotBlank() }?.let { request.addOption("--add-header", "Cookie:$it") }
 
+        request.addOption("--write-info-json")
         request.addOption("--force-ipv4")
         request.addOption("--no-warnings")
         request.addOption("--no-playlist")
@@ -933,9 +922,18 @@ class MainActivity : Activity() {
         var shouldRetryEngine = false
         var shouldTrySniffer = false
         var finalErrorMsg = ""
+        var metaPushed = false
+        var extractedTitle: String? = null
 
         try {
             YoutubeDL.getInstance().execute(request, task.id) { progress, eta, line ->
+                if (!metaPushed) {
+                    val found = tryReadAndPushInfoJson(task.id, tempDir)
+                    if (found != null) {
+                        extractedTitle = found
+                        metaPushed = true
+                    }
+                }
                 val pct = if (progress.isNaN() || progress < 0f) 2f else progress.coerceIn(2f, 99f)
                 val pctStr = String.format(Locale.US, "%.1f", pct)
                 val speed = Regex("""([0-9.]+[KMG]i?B/s)""").find(line)?.groupValues?.get(1) ?: ""
@@ -954,9 +952,14 @@ class MainActivity : Activity() {
                 return
             }
 
+            if (!metaPushed) {
+                extractedTitle = tryReadAndPushInfoJson(task.id, tempDir)
+            }
+
             val outputFile = tempDir.listFiles()
                 ?.filter {
                     it.isFile &&
+                        !it.name.endsWith(".info.json") &&
                         !it.name.endsWith(".part") &&
                         !it.name.endsWith(".ytdl") &&
                         !it.name.endsWith(".tmp")
@@ -966,7 +969,8 @@ class MainActivity : Activity() {
             if (outputFile != null && outputFile.exists()) {
                 callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 100, '', 'Saving...')")
                 val sizeText = formatSize(outputFile.length())
-                val realTitle = if (isGenericPlaceholderTitle(task.title)) cleanDisplayTitle(outputFile.name) else task.title
+                val realTitle = extractedTitle
+                    ?: if (isGenericPlaceholderTitle(task.title)) cleanDisplayTitle(outputFile.name) else task.title
                 val savedPath = saveToPublicDownloads(outputFile, task.customFilename)
                 tempDir.deleteRecursively()
                 callJs("window.KuroBridge && window.KuroBridge.onDownloadComplete(${JSONObject.quote(task.id)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(sizeText)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(realTitle)})")
@@ -991,15 +995,14 @@ class MainActivity : Activity() {
             if (activeDownloads.get() > 0) activeDownloads.decrementAndGet()
         }
 
-        // Smart retry (with 12h update cooldown — never spams engine updates)
+        // Instant Auto-Heal Retry (checks for fresh rules/engine silently with 30-min cooldown)
         if (shouldRetryEngine) {
-            val lastUpdate = prefs.getLong("last_update_ms", 0L)
-            val hoursSince = (System.currentTimeMillis() - lastUpdate) / (1000 * 60 * 60)
-            if (prefs.getBoolean("auto_update", true) && (lastUpdate == 0L || hoursSince >= 12)) {
-                callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 2, '', 'Retrying...')")
+            val lastCheck = prefs.getLong("last_update_ms", 0L)
+            val elapsed = System.currentTimeMillis() - lastCheck
+            callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 2, '', 'Retrying...')")
+            if (prefs.getBoolean("auto_update", true) && (lastCheck == 0L || elapsed >= FAIL_UPDATE_COOLDOWN_MS)) {
+                refreshRemoteRulesIfNeeded(force = true)
                 runEngineUpdate(notifyUi = false)
-            } else {
-                callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 2, '', 'Trying fallback...')")
             }
             executeDownload(
                 task = task,
@@ -1294,7 +1297,7 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun updateEngine() {
             scope.launch {
-                refreshRemoteRulesIfNeeded()
+                refreshRemoteRulesIfNeeded(force = true)
                 runEngineUpdate(notifyUi = true)
             }
         }
