@@ -1099,12 +1099,27 @@
       -webkit-backdrop-filter: blur(34px) saturate(180%);
     }
 
+    .dl-card.is-saved {
+      padding: 8px 8px 8px 10px;
+      gap: 8px;
+      cursor: pointer;
+      transition: background 0.16s var(--ease-out), border-color 0.16s var(--ease-out), transform 0.14s var(--ease-out);
+    }
+
+    .dl-card.is-saved:hover {
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+
+    .dl-card.is-saved:active {
+      transform: scale(0.986);
+    }
+
     .dl-top { display: flex; gap: 10px; align-items: center; }
 
     .dl-thumb {
-      width: 72px;
-      height: 42px;
-      border-radius: 10px;
+      width: 68px;
+      height: 40px;
+      border-radius: 9px;
       overflow: hidden;
       flex-shrink: 0;
       background: #101318;
@@ -1113,9 +1128,72 @@
 
     .dl-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .dl-content { flex: 1; min-width: 0; }
-    .dl-title { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.01em; }
-    .dl-meta { margin-top: 2px; display: flex; align-items: center; flex-wrap: wrap; gap: 3px 5px; font-size: 11px; color: var(--text-secondary); }
-    .dl-format-tag { color: var(--accent); font-weight: 600; }
+    .dl-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.01em; }
+    .dl-meta { margin-top: 2px; display: flex; align-items: center; flex-wrap: nowrap; overflow: hidden; gap: 5px; font-size: 11px; color: var(--text-secondary); }
+    .dl-format-tag { color: var(--accent); font-weight: 600; flex-shrink: 0; }
+
+    .dl-more-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+      transition: background 0.14s ease, color 0.14s ease, transform 0.12s ease;
+    }
+
+    .dl-more-btn:hover { background: rgba(255, 255, 255, 0.09); color: var(--text-primary); }
+    .dl-more-btn:active { transform: scale(0.9); }
+
+    .dl-sheet-header {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--glass-border-subtle);
+    }
+
+    .dl-sheet-thumb {
+      width: 60px;
+      height: 38px;
+      border-radius: 8px;
+      overflow: hidden;
+      flex-shrink: 0;
+      background: #101318;
+      border: 1px solid var(--glass-border-subtle);
+    }
+
+    .dl-sheet-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .dl-sheet-copy { flex: 1; min-width: 0; }
+    .dl-sheet-title { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); }
+    .dl-sheet-meta { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+
+    .dl-sheet-list { display: flex; flex-direction: column; gap: 4px; }
+
+    .dl-sheet-row {
+      width: 100%;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 13px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-primary);
+      text-align: left;
+      transition: background 0.14s ease, transform 0.12s ease;
+    }
+
+    .dl-sheet-row:hover { background: rgba(255, 255, 255, 0.08); }
+    .dl-sheet-row:active { transform: scale(0.99); }
+    .dl-sheet-row svg { width: 17px; height: 17px; color: var(--text-secondary); flex-shrink: 0; }
+    .dl-sheet-row.is-primary svg { color: var(--accent); }
+    .dl-sheet-row.is-danger { color: #FF8FA3; }
+    .dl-sheet-row.is-danger svg { color: #FF6B85; }
+    .dl-sheet-row.is-danger:hover { background: rgba(255, 77, 109, 0.14); }
 
     .dl-folder-btn {
       display: inline-flex;
@@ -1138,21 +1216,21 @@
     .dl-progress-track {
       position: relative;
       height: 10px;
-      border-radius: 5px;
-      background-color: rgba(12, 16, 22, 0.92);
+      border-radius: 4px;
+      background-color: rgba(11, 14, 19, 0.94);
       background-image: linear-gradient(
         180deg,
-        rgba(0, 0, 0, 0.52) 0px,
-        rgba(255, 255, 255, 0.14) 1px,
-        rgba(255, 255, 255, 0.08) 3px,
-        rgba(255, 255, 255, 0.02) 60%,
-        rgba(0, 0, 0, 0.35) 100%
+        rgba(0, 0, 0, 0.56) 0px,
+        rgba(255, 255, 255, 0.16) 1px,
+        rgba(255, 255, 255, 0.06) 2.5px,
+        rgba(255, 255, 255, 0.01) 60%,
+        rgba(0, 0, 0, 0.4) 100%
       );
-      border: 1.5px solid rgba(0, 0, 0, 0.88);
+      border: 1.5px solid rgba(0, 0, 0, 0.92);
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.08),
-        0 0 0 1px rgba(255, 255, 255, 0.07),
-        0 2px 10px rgba(0, 0, 0, 0.42);
+        inset 0 1px 0 rgba(255, 255, 255, 0.06),
+        0 0 0 1px rgba(255, 255, 255, 0.08),
+        0 2px 10px rgba(0, 0, 0, 0.44);
       overflow: hidden;
     }
 
@@ -1163,14 +1241,10 @@
       pointer-events: none;
       background-image: repeating-linear-gradient(
         90deg,
-        rgba(255, 255, 255, 0.06) 0px,
-        rgba(255, 255, 255, 0.06) 1px,
-        transparent 1px,
-        transparent 11px,
-        rgba(0, 0, 0, 0.24) 11px,
-        rgba(0, 0, 0, 0.24) 12px,
-        rgba(6, 9, 13, 0.92) 12px,
-        rgba(6, 9, 13, 0.92) 14px
+        transparent 0px,
+        transparent 10px,
+        rgba(5, 8, 12, 0.96) 10px,
+        rgba(5, 8, 12, 0.96) 12px
       );
       z-index: 2;
     }
@@ -1183,21 +1257,21 @@
       background-image:
         repeating-linear-gradient(
           90deg,
-          rgba(255, 255, 255, 0.24) 0px,
-          rgba(255, 255, 255, 0.24) 1.5px,
-          transparent 1.5px,
-          transparent 10.5px,
-          rgba(0, 0, 0, 0.26) 10.5px,
-          rgba(0, 0, 0, 0.26) 12px,
-          transparent 12px,
-          transparent 14px
+          rgba(255, 255, 255, 0.22) 0px,
+          rgba(255, 255, 255, 0.22) 1px,
+          transparent 1px,
+          transparent 9px,
+          rgba(0, 0, 0, 0.26) 9px,
+          rgba(0, 0, 0, 0.26) 10px,
+          transparent 10px,
+          transparent 12px
         ),
         linear-gradient(
           180deg,
-          rgba(255, 255, 255, 0.46) 0%,
-          var(--accent-grad-top) 22%,
+          rgba(255, 255, 255, 0.44) 0%,
+          var(--accent-grad-top) 24%,
           var(--accent) 56%,
-          var(--accent-grad-deep) 86%,
+          var(--accent-grad-deep) 88%,
           rgba(0, 0, 0, 0.34) 100%
         );
       box-shadow:
@@ -1205,7 +1279,7 @@
         inset 0 -1px 0 rgba(0, 0, 0, 0.28),
         0 0 10px var(--accent-glow);
       transform-origin: left center;
-      transition: width 0.24s steps(18, end), transform 0.24s steps(18, end);
+      transition: width 0.22s steps(20, end), transform 0.22s steps(20, end);
       z-index: 1;
     }
 
@@ -1655,22 +1729,22 @@
     .storage-bar {
       position: relative;
       width: 100%;
-      height: 13px;
-      border-radius: 5px;
-      background-color: rgba(12, 16, 22, 0.92);
+      height: 10px;
+      border-radius: 4px;
+      background-color: rgba(11, 14, 19, 0.94);
       background-image: linear-gradient(
         180deg,
-        rgba(0, 0, 0, 0.52) 0px,
-        rgba(255, 255, 255, 0.14) 1px,
-        rgba(255, 255, 255, 0.08) 3px,
-        rgba(255, 255, 255, 0.02) 60%,
-        rgba(0, 0, 0, 0.35) 100%
+        rgba(0, 0, 0, 0.56) 0px,
+        rgba(255, 255, 255, 0.16) 1px,
+        rgba(255, 255, 255, 0.06) 2.5px,
+        rgba(255, 255, 255, 0.01) 60%,
+        rgba(0, 0, 0, 0.4) 100%
       );
-      border: 1.5px solid rgba(0, 0, 0, 0.88);
+      border: 1.5px solid rgba(0, 0, 0, 0.92);
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.08),
-        0 0 0 1px rgba(255, 255, 255, 0.07),
-        0 2px 10px rgba(0, 0, 0, 0.42);
+        inset 0 1px 0 rgba(255, 255, 255, 0.06),
+        0 0 0 1px rgba(255, 255, 255, 0.08),
+        0 2px 10px rgba(0, 0, 0, 0.44);
       display: flex;
       overflow: hidden;
       gap: 0;
@@ -1684,14 +1758,10 @@
       pointer-events: none;
       background-image: repeating-linear-gradient(
         90deg,
-        rgba(255, 255, 255, 0.06) 0px,
-        rgba(255, 255, 255, 0.06) 1px,
-        transparent 1px,
-        transparent 11px,
-        rgba(0, 0, 0, 0.24) 11px,
-        rgba(0, 0, 0, 0.24) 12px,
-        rgba(6, 9, 13, 0.92) 12px,
-        rgba(6, 9, 13, 0.92) 14px
+        transparent 0px,
+        transparent 10px,
+        rgba(5, 8, 12, 0.96) 10px,
+        rgba(5, 8, 12, 0.96) 12px
       );
       z-index: 2;
     }
@@ -1705,13 +1775,13 @@
         repeating-linear-gradient(
           90deg,
           rgba(255, 255, 255, 0.22) 0px,
-          rgba(255, 255, 255, 0.22) 1.5px,
-          transparent 1.5px,
-          transparent 10.5px,
-          rgba(0, 0, 0, 0.24) 10.5px,
-          rgba(0, 0, 0, 0.24) 12px,
-          transparent 12px,
-          transparent 14px
+          rgba(255, 255, 255, 0.22) 1px,
+          transparent 1px,
+          transparent 9px,
+          rgba(0, 0, 0, 0.26) 9px,
+          rgba(0, 0, 0, 0.26) 10px,
+          transparent 10px,
+          transparent 12px
         ),
         linear-gradient(
           180deg,
@@ -2229,11 +2299,13 @@
 
     .home-active-card {
       width: 100%;
-      max-width: 256px;
-      margin: 0 auto 4px;
+      max-width: 268px;
+      margin: 2px auto 6px;
       padding: 0;
       display: flex;
       flex-direction: column;
+      align-items: center;
+      gap: 7px;
       background: transparent;
       border: none;
       box-shadow: none;
@@ -2242,14 +2314,25 @@
     }
 
     .home-active-card .dl-progress-track {
-      height: 13px;
+      width: 100%;
+      height: 10px;
     }
 
     .home-active-card .dl-progress-fill {
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.5),
+        inset 0 1px 0 rgba(255, 255, 255, 0.48),
         inset 0 -1px 0 rgba(0, 0, 0, 0.28),
         0 0 12px var(--accent-glow);
+    }
+
+    .home-active-percent {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text-primary);
+      opacity: 0.88;
+      line-height: 1;
+      text-align: center;
     }
 
     .home-active-card[hidden],
@@ -2589,33 +2672,34 @@
 
     .home-tip-btn {
       width: 100%;
+      max-width: 296px;
       display: flex;
       align-items: center;
-      gap: 9px;
-      padding: 10px 13px;
-      border-radius: 15px;
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid var(--glass-border-subtle);
+      justify-content: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 10px;
+      background: transparent;
+      border: none;
       color: var(--text-secondary);
-      font-size: 12px;
-      line-height: 1.4;
-      text-align: left;
-      transition: background 0.18s var(--ease-out), border-color 0.18s var(--ease-out), opacity 0.2s var(--ease-out);
+      font-size: 11.5px;
+      line-height: 1.42;
+      text-align: center;
+      transition: opacity 0.2s var(--ease-out), color 0.18s var(--ease-out);
     }
 
     .home-tip-btn:hover {
-      background: rgba(255, 255, 255, 0.055);
-      border-color: var(--glass-border);
+      color: var(--text-primary);
     }
 
-    .home-tip-btn:active { transform: scale(0.99); }
+    .home-tip-btn:active { opacity: 0.72; }
 
     .home-tip-btn[hidden] { display: none !important; }
 
     .home-tip-icon {
       color: var(--accent);
       flex-shrink: 0;
-      opacity: 0.9;
+      opacity: 0.85;
       display: inline-flex;
     }
 
@@ -3170,10 +3254,14 @@
           </div>
         </div>
 
-        <div class="home-active-card" id="home-active-card" role="progressbar" aria-label="Downloading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
-          <div class="dl-progress-track">
+        <div class="home-active-card" id="home-active-card" hidden>
+          <div class="dl-progress-track" id="home-active-track" role="progressbar" aria-label="Downloading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
             <div class="dl-progress-fill" id="home-active-fill" style="width:0%"></div>
           </div>
+          <span class="home-active-percent tabular" id="home-active-percent">0%</span>
+          <button type="button" class="home-tip-btn" id="home-tip-btn" aria-label="Show next tip" hidden>
+            <span class="home-tip-text" id="home-tip-text"></span>
+          </button>
         </div>
 
         <article class="glass-card home-promo-card" id="home-pass-promo" aria-label="Pass reminder" hidden>
@@ -3201,16 +3289,6 @@
           </div>
           <div class="recent-saves-scroll" id="home-recent-strip"></div>
         </section>
-
-        <button type="button" class="home-tip-btn" id="home-tip-btn" aria-label="Show next tip" hidden>
-          <span class="home-tip-icon" aria-hidden="true">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 18h6"/><path d="M10 22h4"/>
-              <path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2v.3h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/>
-            </svg>
-          </span>
-          <span class="home-tip-text" id="home-tip-text"></span>
-        </button>
 
         <div class="ad-banner-slot" id="ad-banner-home" role="region" aria-label="Sponsored banner">
           <span class="ad-tag">AD</span>
@@ -3828,6 +3906,42 @@
     </div>
   </div>
 
+  <!-- Download Item Actions Sheet (3-dots menu) -->
+  <div class="modal-backdrop" id="dl-actions-modal" role="dialog" aria-modal="true" aria-labelledby="dl-actions-title">
+    <div class="modal-card">
+      <div class="dl-sheet-header">
+        <div class="dl-sheet-thumb"><img id="dl-actions-thumb" alt="" referrerpolicy="no-referrer" /></div>
+        <div class="dl-sheet-copy">
+          <p class="dl-sheet-title" id="dl-actions-title">Item</p>
+          <p class="dl-sheet-meta tabular" id="dl-actions-meta"></p>
+        </div>
+        <button type="button" class="icon-btn" id="dl-actions-close" aria-label="Close menu">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="dl-sheet-list">
+        <button type="button" class="dl-sheet-row is-primary" id="dl-action-play">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span id="dl-action-play-label">Play</span>
+        </button>
+        <button type="button" class="dl-sheet-row" id="dl-action-share">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span>Share</span>
+        </button>
+        <button type="button" class="dl-sheet-row" id="dl-action-folder">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span>Open Folder</span>
+        </button>
+        <button type="button" class="dl-sheet-row is-danger" id="dl-action-delete">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+          <span>Delete</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Simulated Rewarded Ad Modal -->
   <div class="modal-backdrop" id="ad-modal" role="dialog" aria-modal="true" aria-labelledby="ad-modal-title">
     <div class="modal-card">
@@ -4373,8 +4487,8 @@
       }
 
       function shouldShowHomeTip(s, activeCount, hasOverlay) {
-        if (!s || hasOverlay || (Number(activeCount) || 0) > 0) return false;
-        return !Array.isArray(s.history) || s.history.length === 0;
+        if (!s || hasOverlay) return false;
+        return (Number(activeCount) || 0) > 0;
       }
 
       function cleanAndExtractUrl(rawText) {
@@ -4769,6 +4883,7 @@
         queuePassBtn: document.getElementById('queue-pass-btn'),
         queueDownloadBtn: document.getElementById('queue-download-btn'),
         homeActiveCard: document.getElementById('home-active-card'),
+        homeActiveTrack: document.getElementById('home-active-track'),
         homeActiveThumb: document.getElementById('home-active-thumb'),
         homeActiveDot: document.getElementById('home-active-dot'),
         homeActiveKickerText: document.getElementById('home-active-kicker-text'),
@@ -4812,6 +4927,16 @@
         batchPasteClipBtn: document.getElementById('batch-paste-clip-btn'),
         batchPasteQueueBtn: document.getElementById('batch-paste-queue-btn'),
         batchPasteDownloadBtn: document.getElementById('batch-paste-download-btn'),
+        dlActionsModal: document.getElementById('dl-actions-modal'),
+        dlActionsThumb: document.getElementById('dl-actions-thumb'),
+        dlActionsTitle: document.getElementById('dl-actions-title'),
+        dlActionsMeta: document.getElementById('dl-actions-meta'),
+        dlActionsClose: document.getElementById('dl-actions-close'),
+        dlActionPlay: document.getElementById('dl-action-play'),
+        dlActionPlayLabel: document.getElementById('dl-action-play-label'),
+        dlActionShare: document.getElementById('dl-action-share'),
+        dlActionFolder: document.getElementById('dl-action-folder'),
+        dlActionDelete: document.getElementById('dl-action-delete'),
         searchClearBtn: document.getElementById('search-clear-btn'),
         filterChips: Array.prototype.slice.call(document.querySelectorAll('.filter-chip')),
         folderBar: document.getElementById('folder-bar'),
@@ -5305,6 +5430,7 @@
           || activeDownloads.find(function (d) { return d.status === 'waiting_wifi'; });
         if (!primary) {
           dom.homeActiveCard.hidden = true;
+          renderHomeTip();
           return;
         }
         dom.homeActiveCard.hidden = false;
@@ -5312,11 +5438,17 @@
         var isPaused = primary.status === 'paused';
         var isWifiWait = primary.status === 'waiting_wifi';
         var pct = Math.max(0, Math.min(100, Math.round(primary.percent || 0)));
-        dom.homeActiveCard.setAttribute('aria-valuenow', String(pct));
+        if (dom.homeActiveTrack) {
+          dom.homeActiveTrack.setAttribute('aria-valuenow', String(pct));
+        }
         if (dom.homeActiveFill) {
           dom.homeActiveFill.style.width = pct + '%';
           dom.homeActiveFill.classList.toggle('is-paused', isPaused || isWifiWait);
         }
+        if (dom.homeActivePercent) {
+          dom.homeActivePercent.textContent = pct + '%';
+        }
+        renderHomeTip();
       }
 
       function renderHomePassPromo() {
@@ -5410,9 +5542,10 @@
         if (!dom.homeTipBtn) return;
         var hasOverlay = Boolean(isFetching || currentMedia || queuedItems.length > 0);
         var show = shouldShowHomeTip(state, activeDownloads.length, hasOverlay);
+        var wasHidden = dom.homeTipBtn.hidden;
         dom.homeTipBtn.hidden = !show;
         if (show) {
-          updateHomeTipCopy(false);
+          if (wasHidden) updateHomeTipCopy(false);
           if (!homeTipTimer) {
             homeTipTimer = setInterval(function () {
               if (!dom.homeTipBtn || dom.homeTipBtn.hidden) return;
@@ -5950,7 +6083,10 @@
           fg.className = 'swipe-foreground';
 
           var card = document.createElement('article');
-          card.className = 'dl-card';
+          card.className = 'dl-card is-saved';
+          card.setAttribute('role', 'button');
+          card.setAttribute('tabindex', '0');
+          card.setAttribute('aria-label', 'Play ' + item.title);
 
           var top = document.createElement('div');
           top.className = 'dl-top';
@@ -5969,53 +6105,35 @@
 
           meta.appendChild(fmtSpan); meta.appendChild(dot1); meta.appendChild(szSpan); meta.appendChild(dot2); meta.appendChild(dtSpan);
           content.appendChild(title); content.appendChild(meta);
-          top.appendChild(thumb); top.appendChild(content);
+
+          var moreBtn = document.createElement('button');
+          moreBtn.type = 'button';
+          moreBtn.className = 'dl-more-btn';
+          moreBtn.setAttribute('aria-label', 'More options for ' + item.title);
+          moreBtn.appendChild(createSvgElement('<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg>'));
+          moreBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            triggerHaptic();
+            openDlActionsModal(item);
+          });
+
+          top.appendChild(thumb); top.appendChild(content); top.appendChild(moreBtn);
           card.appendChild(top);
 
-          if (item.mediaType === 'audio' || item.format === 'Audio MP3') {
+          var isAudioItem = item.mediaType === 'audio' || item.format === 'Audio MP3';
+          if (isAudioItem && audioPlayerState.activeId === item.id) {
             card.appendChild(buildAudioWaveformPlayer(item));
           }
 
-          var ar = document.createElement('div'); ar.className = 'dl-actions-row';
-          var ph = document.createElement('span'); ph.className = 'dl-path-hint'; ph.textContent = item.filePath || 'Downloads/KuroGet';
-          var ig = document.createElement('div'); ig.className = 'dl-icon-group';
-
-          var playBtn = document.createElement('button');
-          playBtn.type = 'button'; playBtn.className = 'icon-btn'; playBtn.setAttribute('aria-label', 'Play ' + item.title);
-          playBtn.appendChild(createSvgElement('<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>'));
-          playBtn.addEventListener('click', function () {
-            if (item.mediaType === 'audio' || item.format === 'Audio MP3') { toggleAudioPreview(item); return; }
-            triggerHaptic();
-            if (isNativeBridge()) callNative('openFile', item.filePath);
-            else showToast('Playing "' + item.title.slice(0, 26) + '"', 'accent');
+          card.addEventListener('click', function () {
+            playSavedItem(item);
           });
-
-          var shareBtn = document.createElement('button');
-          shareBtn.type = 'button'; shareBtn.className = 'icon-btn'; shareBtn.setAttribute('aria-label', 'Share ' + item.title);
-          shareBtn.appendChild(createSvgElement('<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>'));
-          shareBtn.addEventListener('click', function () {
-            triggerHaptic();
-            if (isNativeBridge()) callNative('shareFile', item.filePath);
-            else showToast('Ready to share', 'accent');
+          card.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              playSavedItem(item);
+            }
           });
-
-          var dirBtn = document.createElement('button');
-          dirBtn.type = 'button'; dirBtn.className = 'icon-btn'; dirBtn.setAttribute('aria-label', 'Open folder for ' + item.title);
-          dirBtn.appendChild(createSvgElement('<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>'));
-          dirBtn.addEventListener('click', function () {
-            triggerHaptic();
-            if (isNativeBridge()) callNative('openFolder', item.filePath);
-            else showToast('Downloads/KuroGet', 'default');
-          });
-
-          var delBtn = document.createElement('button');
-          delBtn.type = 'button'; delBtn.className = 'icon-btn is-danger'; delBtn.setAttribute('aria-label', 'Delete ' + item.title + ' from history');
-          delBtn.appendChild(createSvgElement('<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>'));
-          delBtn.addEventListener('click', function () { deleteHistoryItemWithUndo(item.id); });
-
-          ig.appendChild(playBtn); ig.appendChild(shareBtn); ig.appendChild(dirBtn); ig.appendChild(delBtn);
-          ar.appendChild(ph); ar.appendChild(ig);
-          card.appendChild(ar);
 
           fg.appendChild(card);
           swipeWrap.appendChild(swipeBg);
@@ -6130,6 +6248,42 @@
 
       function closeBatchPasteModal() {
         if (dom.batchPasteModal) dom.batchPasteModal.classList.remove('is-open');
+      }
+
+      var selectedDlActionItem = null;
+
+      function playSavedItem(item) {
+        if (!item) return;
+        if (item.mediaType === 'audio' || item.format === 'Audio MP3') {
+          toggleAudioPreview(item);
+          renderDownloads();
+          return;
+        }
+        triggerHaptic();
+        if (isNativeBridge()) callNative('openFile', item.filePath);
+        else showToast('Playing "' + (item.title || 'media').slice(0, 26) + '"', 'accent');
+      }
+
+      function openDlActionsModal(item) {
+        if (!dom.dlActionsModal || !item) return;
+        selectedDlActionItem = item;
+        if (dom.dlActionsThumb) {
+          dom.dlActionsThumb.src = item.thumbnail || '';
+          dom.dlActionsThumb.alt = item.title || '';
+        }
+        if (dom.dlActionsTitle) dom.dlActionsTitle.textContent = item.title || 'Saved item';
+        if (dom.dlActionsMeta) {
+          dom.dlActionsMeta.textContent = [item.format || '', item.fileSize || '', formatShortDate(item.completedAt)].filter(Boolean).join(' \u00B7 ');
+        }
+        if (dom.dlActionPlayLabel) {
+          dom.dlActionPlayLabel.textContent = item.mediaType === 'image' ? 'Open Image' : 'Play';
+        }
+        dom.dlActionsModal.classList.add('is-open');
+      }
+
+      function closeDlActionsModal() {
+        if (dom.dlActionsModal) dom.dlActionsModal.classList.remove('is-open');
+        selectedDlActionItem = null;
       }
 
       function openManualSheet(shouldFocus) {
@@ -7161,6 +7315,46 @@
           if (e.target === dom.batchPasteModal) closeBatchPasteModal();
         });
       }
+      if (dom.dlActionsClose) dom.dlActionsClose.addEventListener('click', closeDlActionsModal);
+      if (dom.dlActionsModal) {
+        dom.dlActionsModal.addEventListener('click', function (e) {
+          if (e.target === dom.dlActionsModal) closeDlActionsModal();
+        });
+      }
+      if (dom.dlActionPlay) {
+        dom.dlActionPlay.addEventListener('click', function () {
+          var item = selectedDlActionItem;
+          closeDlActionsModal();
+          if (item) playSavedItem(item);
+        });
+      }
+      if (dom.dlActionShare) {
+        dom.dlActionShare.addEventListener('click', function () {
+          var item = selectedDlActionItem;
+          closeDlActionsModal();
+          if (!item) return;
+          triggerHaptic();
+          if (isNativeBridge()) callNative('shareFile', item.filePath);
+          else showToast('Ready to share', 'accent');
+        });
+      }
+      if (dom.dlActionFolder) {
+        dom.dlActionFolder.addEventListener('click', function () {
+          var item = selectedDlActionItem;
+          closeDlActionsModal();
+          if (!item) return;
+          triggerHaptic();
+          if (isNativeBridge()) callNative('openFolder', item.filePath);
+          else showToast('Downloads/KuroGet', 'default');
+        });
+      }
+      if (dom.dlActionDelete) {
+        dom.dlActionDelete.addEventListener('click', function () {
+          var item = selectedDlActionItem;
+          closeDlActionsModal();
+          if (item) deleteHistoryItemWithUndo(item.id);
+        });
+      }
       if (dom.batchPasteInput) {
         dom.batchPasteInput.addEventListener('input', updateBatchPasteCount);
       }
@@ -7423,6 +7617,7 @@
           if (dom.quotaModal && dom.quotaModal.classList.contains('is-open')) dom.quotaModal.classList.remove('is-open');
           if (dom.batchQueueModal && dom.batchQueueModal.classList.contains('is-open')) closeBatchQueueModal();
           if (dom.batchPasteModal && dom.batchPasteModal.classList.contains('is-open')) closeBatchPasteModal();
+          if (dom.dlActionsModal && dom.dlActionsModal.classList.contains('is-open')) closeDlActionsModal();
           if (dom.manualSheetModal && dom.manualSheetModal.classList.contains('is-open')) closeManualSheet();
         }
       });

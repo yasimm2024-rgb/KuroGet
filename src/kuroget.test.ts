@@ -551,10 +551,11 @@ test('Turn 6 helpers: quota tone, smart pass promo, Downloads strip, expiry aler
   const tips = core.getHomeTips();
   assert.ok(Array.isArray(tips) && tips.length >= 10);
   assert.ok(tips.every((t) => typeof t === 'string' && t.startsWith('Tip:')));
-  assert.equal(core.shouldShowHomeTip({ history: [] }, 0, false), true);
+  assert.equal(core.shouldShowHomeTip({ history: [] }, 0, false), false);
   assert.equal(core.shouldShowHomeTip({ history: [{}] }, 0, false), false);
-  assert.equal(core.shouldShowHomeTip({ history: [] }, 1, false), false);
-  assert.equal(core.shouldShowHomeTip({ history: [] }, 0, true), false);
+  assert.equal(core.shouldShowHomeTip({ history: [] }, 1, false), true);
+  assert.equal(core.shouldShowHomeTip({ history: [{}] }, 2, false), true);
+  assert.equal(core.shouldShowHomeTip({ history: [] }, 1, true), false);
 
   const clickProfile = core.getSfxProfile('click');
   const completeProfile = core.getSfxProfile('complete');
