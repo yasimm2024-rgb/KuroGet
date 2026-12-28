@@ -26,6 +26,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.webkit.WebViewAssetLoader
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
@@ -65,8 +66,10 @@ class MainActivity : Activity() {
             "https://raw.githubusercontent.com/yasimm2024-rgb/KuroGet/main/rules.json"
         private const val DEFAULT_MOBILE_UA =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-        private const val AUTO_UPDATE_INTERVAL_MS = 6L * 60L * 60L * 1000L // 6 hours silent check
-        private const val FAIL_UPDATE_COOLDOWN_MS = 30L * 60L * 1000L      // 30 mins on failure
+        private const val DESKTOP_CHROME_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        private const val AUTO_UPDATE_INTERVAL_MS = 6L * 60L * 60L * 1000L
+        private const val FAIL_UPDATE_COOLDOWN_MS = 30L * 60L * 1000L
     }
 
     private var webView: WebView? = null
@@ -110,6 +113,7 @@ class MainActivity : Activity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
 
         window.statusBarColor = Color.parseColor("#0B0C10")
@@ -313,7 +317,6 @@ class MainActivity : Activity() {
         }
     }
 
-    // Never forces a global User-Agent onto TikTok/Instagram/YouTube so yt-dlp's own extractors stay untouched
     private fun applyRemoteRules(request: YoutubeDLRequest, url: String, useFallback: Boolean) {
         val lower = url.lowercase(Locale.US)
         val rules = getCachedRules()
@@ -346,10 +349,7 @@ class MainActivity : Activity() {
                 request.addOption("--extractor-args", "youtube:player_client=android_vr,android,ios")
             }
             if (lower.contains("snapchat.com") || lower.contains("pinterest.com") || lower.contains("pin.it")) {
-                request.addOption(
-                    "--user-agent",
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-                )
+                request.addOption("--user-agent", DESKTOP_CHROME_UA)
             }
         }
     }
@@ -405,8 +405,14 @@ class MainActivity : Activity() {
         return lower.contains("youtube.com") || lower.contains("youtu.be")
     }
 
+    private fun isSnapchatUrl(url: String): Boolean {
+        return url.lowercase(Locale.US).contains("snapchat.com")
+    }
+
     private fun isDirectDownloadUrl(url: String): Boolean {
-        val path = url.lowercase(Locale.US).substringBefore("?").substringBefore("#")
+        val lower = url.lowercase(Locale.US)
+        if (lower.contains("sc-cdn.net/d/")) return true
+        val path = lower.substringBefore("?").substringBefore("#")
         val directExts = listOf(
             ".mp4", ".m4v", ".mov", ".webm", ".mkv",
             ".mp3", ".m4a", ".wav", ".ogg", ".flac", ".aac",
@@ -452,6 +458,104 @@ class MainActivity : Activity() {
             .trim()
             .ifBlank { "Saved Media" }
             .take(80)
+    }
+
+    private fun unescapeHtmlUrl(raw: String): String {
+        return raw
+            .replace("\\u002F", "/")
+            .replace("\\u0026", "&")
+            .replace("\\/", "/")
+            .replace("&amp;", "&")
+            .trim()
+    }
+
+    private fun resolveRedirectUrl(startUrl: String, userAgent: String = DESKTOP_CHROME_UA): String {
+        var current = startUrl
+        try {
+            var hops = 0
+            while (hops < 6) {
+                val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    requestMethod = "GET"
+                    connectTimeout = 10000
+                    readTimeout = 10000
+                    setRequestProperty("User-Agent", userAgent)
+                    setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+                }
+                val code = conn.responseCode
+                val loc = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (code in 300..399 && !loc.isNullOrBlank()) {
+                    current = URL(URL(current), loc).toString()
+                    hops++
+                } else {
+                    break
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return current
+    }
+
+    // Dedicated public Snapchat Spotlight / Story extractor (expands t.snapchat.com & parses __NEXT_DATA__ / JSON-LD)
+    private fun extractSnapchatDirectMedia(rawUrl: String): SniffResult? {
+        val finalUrl = resolveRedirectUrl(rawUrl, DESKTOP_CHROME_UA)
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(finalUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 12000
+                readTimeout = 15000
+                setRequestProperty("User-Agent", DESKTOP_CHROME_UA)
+                setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+            }
+            if (conn.responseCode !in 200..299) return null
+            val html = conn.inputStream.bufferedReader().use { it.readText() }
+
+            val title = Regex("""<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.get(1)?.trim()
+                ?: Regex("""<title>([^<]+)</title>""", RegexOption.IGNORE_CASE)
+                    .find(html)?.groupValues?.get(1)?.trim().orEmpty()
+
+            val thumb = Regex("""<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.get(1)?.let { unescapeHtmlUrl(it) }.orEmpty()
+
+            val patterns = listOf(
+                Regex(""""contentUrl"\s*:\s*"(https?:[^"]+)""""),
+                Regex(""""mediaUrl"\s*:\s*"(https?:[^"]+sc-cdn\.net[^"]+)""""),
+                Regex(""""videoUrl"\s*:\s*"(https?:[^"]+)""""),
+                Regex("""<meta[^>]+property=["']og:video(?::secure_url)?["'][^>]+content=["'](https?:[^"']+)["']""", RegexOption.IGNORE_CASE),
+                Regex("""https?://(?:cf-st|bolt-gcdn)\.sc-cdn\.net/d/[A-Za-z0-9_.-]+(?:\?[^"'\\\s<]+)?""")
+            )
+
+            for (regex in patterns) {
+                val m = regex.find(html) ?: continue
+                val candidate = unescapeHtmlUrl(if (m.groupValues.size > 1) m.groupValues[1] else m.value)
+                if (candidate.startsWith("http") &&
+                    !candidate.contains(".jpg", ignoreCase = true) &&
+                    !candidate.contains(".jpeg", ignoreCase = true) &&
+                    !candidate.contains(".png", ignoreCase = true) &&
+                    !candidate.contains(".webp", ignoreCase = true)
+                ) {
+                    return SniffResult(
+                        mediaUrl = candidate,
+                        referer = finalUrl,
+                        userAgent = DESKTOP_CHROME_UA,
+                        cookie = "",
+                        pageTitle = title.replace(" | Snapchat", "").trim(),
+                        thumbnail = thumb
+                    )
+                }
+            }
+        } catch (_: Throwable) {
+        } finally {
+            try {
+                conn?.disconnect()
+            } catch (_: Throwable) {
+            }
+        }
+        return null
     }
 
     private fun pushMetaUpdate(
@@ -699,6 +803,7 @@ class MainActivity : Activity() {
             "adservice", "/ads/", "favicon", "sprite", ".ts?", ".m4s", "pixel.", "analytics"
         )
         if (blocked.any { lower.contains(it) }) return false
+        if (lower.contains("sc-cdn.net/d/")) return true
         val path = lower.substringBefore("?").substringBefore("#")
         val exts = listOf(".mp4", ".m3u8", ".mpd", ".webm", ".m4v", ".mov", ".mp3", ".m4a")
         if (exts.any { path.endsWith(it) }) return true
@@ -753,6 +858,13 @@ class MainActivity : Activity() {
                                     if (!src) {
                                       var ogv = document.querySelector('meta[property="og:video:secure_url"], meta[property="og:video"], meta[name="twitter:player:stream"]');
                                       if (ogv) src = ogv.getAttribute('content') || '';
+                                    }
+                                    if (!src) {
+                                      var nd = document.getElementById('__NEXT_DATA__');
+                                      if (nd && nd.textContent) {
+                                        var m = nd.textContent.match(/https?:\/\/(?:cf-st|bolt-gcdn)\.sc-cdn\.net\/d\/[^"\\]+/);
+                                        if (m) src = m[0];
+                                      }
                                     }
                                     var ogi = document.querySelector('meta[property="og:image"]');
                                     var img = ogi ? (ogi.getAttribute('content') || '') : '';
@@ -829,12 +941,19 @@ class MainActivity : Activity() {
             return
         }
 
-        val targetUrl = overrideUrl ?: task.url
+        var targetUrl = overrideUrl ?: task.url
         val safeId = task.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")
         val baseWork = getExternalFilesDir(null) ?: cacheDir
         val tempDir = File(baseWork, "dl_$safeId")
         if (!isResume && tempDir.exists()) tempDir.deleteRecursively()
         if (!tempDir.exists()) tempDir.mkdirs()
+
+        // Expand short t.snapchat.com links before processing
+        if (overrideUrl == null && isSnapchatUrl(targetUrl)) {
+            callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 2, '', 'Resolving Snapchat...')")
+            val expanded = resolveRedirectUrl(targetUrl, DESKTOP_CHROME_UA)
+            if (expanded.startsWith("http")) targetUrl = expanded
+        }
 
         // --- LAYER 1: Direct File Link ---
         if (isDirectDownloadUrl(targetUrl)) {
@@ -995,7 +1114,46 @@ class MainActivity : Activity() {
             if (activeDownloads.get() > 0) activeDownloads.decrementAndGet()
         }
 
-        // Instant Auto-Heal Retry (checks for fresh rules/engine silently with 30-min cooldown)
+        // Fast Snapchat Direct Fallback before heavy retries
+        if (isSnapchatUrl(targetUrl) && allowSniffer) {
+            callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 3, '', 'Extracting Snapchat...')")
+            val snapMedia = extractSnapchatDirectMedia(targetUrl)
+            if (snapMedia != null && snapMedia.mediaUrl.isNotBlank()) {
+                if (snapMedia.pageTitle.isNotBlank() || snapMedia.thumbnail.isNotBlank()) {
+                    pushMetaUpdate(
+                        id = task.id,
+                        title = snapMedia.pageTitle.takeIf { it.isNotBlank() },
+                        thumbnail = snapMedia.thumbnail.takeIf { it.isNotBlank() },
+                        platform = "Snapchat"
+                    )
+                }
+                val snapHeaders = mapOf(
+                    "Referer" to snapMedia.referer,
+                    "User-Agent" to snapMedia.userAgent
+                )
+                activeDownloads.incrementAndGet()
+                val snapDir = File(baseWork, "dl_snap_$safeId")
+                if (snapDir.exists()) snapDir.deleteRecursively()
+                snapDir.mkdirs()
+                try {
+                    val file = downloadDirectHttp(task, snapMedia.mediaUrl, snapHeaders, snapDir)
+                    if (file != null && file.exists()) {
+                        val sizeText = formatSize(file.length())
+                        val realTitle = snapMedia.pageTitle.takeIf { it.isNotBlank() } ?: "Snapchat Video"
+                        val savedPath = saveToPublicDownloads(file, task.customFilename)
+                        snapDir.deleteRecursively()
+                        callJs("window.KuroBridge && window.KuroBridge.onDownloadComplete(${JSONObject.quote(task.id)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(sizeText)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(realTitle)})")
+                        showToast("Saved to Downloads/KuroGet")
+                        return
+                    }
+                } finally {
+                    snapDir.deleteRecursively()
+                    if (activeDownloads.get() > 0) activeDownloads.decrementAndGet()
+                }
+            }
+        }
+
+        // Instant Auto-Heal Retry (30-min silent update cooldown)
         if (shouldRetryEngine) {
             val lastCheck = prefs.getLong("last_update_ms", 0L)
             val elapsed = System.currentTimeMillis() - lastCheck
@@ -1017,7 +1175,7 @@ class MainActivity : Activity() {
         // --- LAYER 3: Hidden Auto-Sniffer Fallback ---
         if (shouldTrySniffer) {
             callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 3, '', 'Deep scanning page...')")
-            val sniffed = sniffMediaUrlFromPage(task.url)
+            val sniffed = sniffMediaUrlFromPage(targetUrl)
             if (sniffed != null && sniffed.mediaUrl.isNotBlank()) {
                 if (sniffed.pageTitle.isNotBlank() || sniffed.thumbnail.isNotBlank()) {
                     pushMetaUpdate(
@@ -1142,14 +1300,15 @@ class MainActivity : Activity() {
                     updateMutex.withLock { }
                 }
                 try {
-                    val req = YoutubeDLRequest(url)
-                    applyRemoteRules(req, url, useFallback = false)
+                    val target = if (isSnapchatUrl(url)) resolveRedirectUrl(url, DESKTOP_CHROME_UA) else url
+                    val req = YoutubeDLRequest(target)
+                    applyRemoteRules(req, target, useFallback = false)
                     req.addOption("--no-playlist")
                     req.addOption("--no-warnings")
                     val info = YoutubeDL.getInstance().getInfo(req)
                     val json = JSONObject().apply {
-                        put("url", url)
-                        put("cleanUrl", url)
+                        put("url", target)
+                        put("cleanUrl", target)
                         put("title", info.title ?: "Untitled Media")
                         put("thumbnail", info.thumbnail ?: "")
                         put("duration", formatDuration(info.duration))
@@ -1159,6 +1318,23 @@ class MainActivity : Activity() {
                     }
                     callJs("window.KuroBridge && window.KuroBridge.onMediaInfoResult(${JSONObject.quote(json.toString())})")
                 } catch (t: Throwable) {
+                    if (isSnapchatUrl(url)) {
+                        val snap = extractSnapchatDirectMedia(url)
+                        if (snap != null) {
+                            val json = JSONObject().apply {
+                                put("url", url)
+                                put("cleanUrl", url)
+                                put("title", snap.pageTitle.ifBlank { "Snapchat Video" })
+                                put("thumbnail", snap.thumbnail)
+                                put("duration", "")
+                                put("author", "Snapchat")
+                                put("platform", "Snapchat")
+                                put("mediaType", "video")
+                            }
+                            callJs("window.KuroBridge && window.KuroBridge.onMediaInfoResult(${JSONObject.quote(json.toString())})")
+                            return@launch
+                        }
+                    }
                     callJs("window.KuroBridge && window.KuroBridge.onMediaInfoError(${JSONObject.quote(extractCleanError(t.message))})")
                 }
             }
@@ -1291,7 +1467,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun showInterstitialAd() {
-            // Phase 4: Ad SDK hook
+            // Step 2: Real AdMob SDK hook
         }
 
         @JavascriptInterface
