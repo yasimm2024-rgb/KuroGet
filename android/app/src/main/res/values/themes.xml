@@ -7,7 +7,7 @@
     </style>
 
     <style name="Theme.KuroGet.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/kuro_bg</item>
+        <item name="windowSplashScreenBackground">@color/kuro_black</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_kuroget_fg</item>
         <item name="postSplashScreenTheme">@style/Theme.KuroGet</item>
     </style>
