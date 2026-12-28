@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.KuroGet" parent="android:Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@color/kuro_bg</item>
+        <item name="android:statusBarColor">@color/kuro_bg</item>
+        <item name="android:navigationBarColor">@color/kuro_bg</item>
+    </style>
+
+    <style name="Theme.KuroGet.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/kuro_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_kuroget_fg</item>
+        <item name="postSplashScreenTheme">@style/Theme.KuroGet</item>
+    </style>
+</resources>
