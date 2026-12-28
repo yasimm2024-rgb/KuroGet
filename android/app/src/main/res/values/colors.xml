@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="kuro_bg">#0B0C10</color>
+    <color name="kuro_black">#000000</color>
     <color name="kuro_accent">#00E5FF</color>
 </resources>
