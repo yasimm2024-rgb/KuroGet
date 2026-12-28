@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -49,6 +50,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
@@ -111,6 +113,35 @@ class MainActivity : Activity() {
         val thumbnail: String = ""
     )
 
+    data class SavedMedia(
+        val path: String,
+        val toastText: String
+    )
+
+    private class BoundedInputStream(
+        private val delegate: InputStream,
+        private var remaining: Long
+    ) : InputStream() {
+        override fun read(): Int {
+            if (remaining <= 0) return -1
+            val b = delegate.read()
+            if (b != -1) remaining--
+            return b
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (remaining <= 0) return -1
+            val toRead = minOf(len.toLong(), remaining).toInt()
+            val count = delegate.read(b, off, toRead)
+            if (count > 0) remaining -= count
+            return count
+        }
+
+        override fun close() {
+            delegate.close()
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -145,7 +176,14 @@ class MainActivity : Activity() {
                     request: WebResourceRequest
                 ): WebResourceResponse? {
                     return try {
-                        assetLoader.shouldInterceptRequest(request.url)
+                        val url = request.url
+                        if (url.host == "appassets.androidplatform.net" && url.path == "/kuro-media") {
+                            val target = url.getQueryParameter("uri")
+                            if (!target.isNullOrBlank()) {
+                                return serveLocalMediaResponse(target, request.requestHeaders ?: emptyMap())
+                            }
+                        }
+                        assetLoader.shouldInterceptRequest(url)
                     } catch (_: Throwable) {
                         null
                     }
@@ -187,6 +225,84 @@ class MainActivity : Activity() {
                 Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
             } catch (_: Throwable) {
             }
+        }
+    }
+
+    private fun buildPlayableMediaUrl(savedPath: String): String {
+        return "https://appassets.androidplatform.net/kuro-media?uri=${Uri.encode(savedPath)}"
+    }
+
+    private fun serveLocalMediaResponse(
+        rawUri: String,
+        requestHeaders: Map<String, String>
+    ): WebResourceResponse? {
+        return try {
+            val stream: FileInputStream
+            val totalLen: Long
+            val mime: String
+
+            if (rawUri.startsWith("content://")) {
+                val uri = Uri.parse(rawUri)
+                mime = contentResolver.getType(uri) ?: "audio/mpeg"
+                val afd = contentResolver.openAssetFileDescriptor(uri, "r") ?: return null
+                totalLen = if (afd.length >= 0) afd.length else afd.parcelFileDescriptor.statSize
+                stream = afd.createInputStream()
+            } else {
+                val file = File(rawUri)
+                if (!file.exists()) return null
+                val ext = file.extension.lowercase(Locale.US)
+                mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "audio/mpeg"
+                totalLen = file.length()
+                stream = FileInputStream(file)
+            }
+
+            val rangeHeader = requestHeaders.entries
+                .firstOrNull { it.key.equals("Range", ignoreCase = true) }
+                ?.value
+
+            if (rangeHeader != null && rangeHeader.startsWith("bytes=") && totalLen > 0) {
+                val parts = rangeHeader.removePrefix("bytes=").substringBefore(",").split("-")
+                val start = parts.getOrNull(0)?.trim()?.toLongOrNull() ?: 0L
+                val end = parts.getOrNull(1)?.trim()?.toLongOrNull()
+                    ?.coerceAtMost(totalLen - 1) ?: (totalLen - 1)
+                if (start in 0..end && end < totalLen) {
+                    try {
+                        stream.channel.position(start)
+                    } catch (_: Throwable) {
+                        var toSkip = start
+                        while (toSkip > 0) {
+                            val skipped = stream.skip(toSkip)
+                            if (skipped <= 0) break
+                            toSkip -= skipped
+                        }
+                    }
+                    val contentLen = end - start + 1
+                    val headers = mapOf(
+                        "Accept-Ranges" to "bytes",
+                        "Content-Range" to "bytes $start-$end/$totalLen",
+                        "Content-Length" to contentLen.toString(),
+                        "Access-Control-Allow-Origin" to "*"
+                    )
+                    return WebResourceResponse(
+                        mime,
+                        null,
+                        206,
+                        "Partial Content",
+                        headers,
+                        BoundedInputStream(stream, contentLen)
+                    )
+                }
+            }
+
+            val headers = mutableMapOf(
+                "Accept-Ranges" to "bytes",
+                "Access-Control-Allow-Origin" to "*"
+            )
+            if (totalLen > 0) headers["Content-Length"] = totalLen.toString()
+            WebResourceResponse(mime, null, 200, "OK", headers, stream)
+        } catch (t: Throwable) {
+            Log.e("KuroGet", "Local media stream failed", t)
+            null
         }
     }
 
@@ -497,7 +613,6 @@ class MainActivity : Activity() {
         return current
     }
 
-    // Dedicated public Snapchat Spotlight / Story extractor (expands t.snapchat.com & parses __NEXT_DATA__ / JSON-LD)
     private fun extractSnapchatDirectMedia(rawUrl: String): SniffResult? {
         val finalUrl = resolveRedirectUrl(rawUrl, DESKTOP_CHROME_UA)
         var conn: HttpURLConnection? = null
@@ -632,9 +747,18 @@ class MainActivity : Activity() {
         else String.format(Locale.US, "%.0f KB", bytes / 1024.0)
     }
 
-    private fun saveToPublicDownloads(sourceFile: File, preferredName: String): String {
+    // =========================================================================
+    // DIRECT GALLERY & MUSIC SAVER (Movies/KuroGet, Pictures/KuroGet, Music/KuroGet)
+    // =========================================================================
+    private fun saveToPublicMedia(sourceFile: File, preferredName: String): SavedMedia {
         val ext = sourceFile.extension.lowercase(Locale.US).ifBlank { "mp4" }
-        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+        val kind = inferMediaTypeFromExt(ext, "other")
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: when (kind) {
+            "video" -> "video/mp4"
+            "audio" -> "audio/mpeg"
+            "image" -> "image/jpeg"
+            else -> "application/octet-stream"
+        }
 
         val usePreferred = preferredName.isNotBlank() &&
             !preferredName.startsWith("Loading_", ignoreCase = true) &&
@@ -647,34 +771,68 @@ class MainActivity : Activity() {
             sourceFile.name
         }
 
+        val toastText = when (kind) {
+            "video" -> "Saved to Gallery (Movies/KuroGet)"
+            "image" -> "Saved to Gallery (Pictures/KuroGet)"
+            "audio" -> "Saved to Music/KuroGet"
+            else -> "Saved to Downloads/KuroGet"
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val collectionUri = when (kind) {
+                "video" -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                "image" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                "audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                else -> MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            }
+            val relativePath = when (kind) {
+                "video" -> Environment.DIRECTORY_MOVIES + "/KuroGet"
+                "image" -> Environment.DIRECTORY_PICTURES + "/KuroGet"
+                "audio" -> Environment.DIRECTORY_MUSIC + "/KuroGet"
+                else -> Environment.DIRECTORY_DOWNLOADS + "/KuroGet"
+            }
             val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, displayName)
-                put(MediaStore.Downloads.MIME_TYPE, mime)
-                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/KuroGet")
-                put(MediaStore.Downloads.IS_PENDING, 1)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+                if (kind == "audio") {
+                    put(MediaStore.Audio.Media.IS_MUSIC, 1)
+                }
             }
             val resolver = contentResolver
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: return sourceFile.absolutePath
+            val uri = resolver.insert(collectionUri, values)
+                ?: return SavedMedia(sourceFile.absolutePath, toastText)
             resolver.openOutputStream(uri)?.use { out ->
                 FileInputStream(sourceFile).use { input -> input.copyTo(out) }
             }
             values.clear()
-            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
             sourceFile.delete()
-            return uri.toString()
+            return SavedMedia(uri.toString(), toastText)
         } else {
+            val baseDirType = when (kind) {
+                "video" -> Environment.DIRECTORY_MOVIES
+                "image" -> Environment.DIRECTORY_PICTURES
+                "audio" -> Environment.DIRECTORY_MUSIC
+                else -> Environment.DIRECTORY_DOWNLOADS
+            }
             val dir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                Environment.getExternalStoragePublicDirectory(baseDirType),
                 "KuroGet"
             )
             if (!dir.exists()) dir.mkdirs()
             val dest = File(dir, displayName)
             sourceFile.copyTo(dest, overwrite = true)
             sourceFile.delete()
-            return dest.absolutePath
+            MediaScannerConnection.scanFile(
+                applicationContext,
+                arrayOf(dest.absolutePath),
+                arrayOf(mime),
+                null
+            )
+            return SavedMedia(dest.absolutePath, toastText)
         }
     }
 
@@ -948,7 +1106,6 @@ class MainActivity : Activity() {
         if (!isResume && tempDir.exists()) tempDir.deleteRecursively()
         if (!tempDir.exists()) tempDir.mkdirs()
 
-        // Expand short t.snapchat.com links before processing
         if (overrideUrl == null && isSnapchatUrl(targetUrl)) {
             callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 2, '', 'Resolving Snapchat...')")
             val expanded = resolveRedirectUrl(targetUrl, DESKTOP_CHROME_UA)
@@ -968,10 +1125,11 @@ class MainActivity : Activity() {
                 if (directFile != null && directFile.exists()) {
                     val sizeText = formatSize(directFile.length())
                     val realTitle = if (isGenericPlaceholderTitle(task.title)) cleanDisplayTitle(directFile.name) else task.title
-                    val savedPath = saveToPublicDownloads(directFile, task.customFilename)
+                    val saved = saveToPublicMedia(directFile, task.customFilename)
+                    val playableUrl = buildPlayableMediaUrl(saved.path)
                     tempDir.deleteRecursively()
-                    callJs("window.KuroBridge && window.KuroBridge.onDownloadComplete(${JSONObject.quote(task.id)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(sizeText)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(realTitle)})")
-                    showToast("Saved to Downloads/KuroGet")
+                    callJs("window.KuroBridge && window.KuroBridge.onDownloadComplete(${JSONObject.quote(task.id)}, ${JSONObject.quote(saved.path)}, ${JSONObject.quote(sizeText)}, ${JSONObject.quote(playableUrl)}, ${JSONObject.quote(realTitle)})")
+                    showToast(saved.toastText)
                     return
                 }
             } finally {
@@ -1000,10 +1158,13 @@ class MainActivity : Activity() {
         activeDownloads.incrementAndGet()
         val request = YoutubeDLRequest(targetUrl)
         val fmt = task.format.lowercase(Locale.US)
+        val isAudioReq = fmt.contains("audio") || fmt.contains("mp3")
         when {
-            fmt.contains("audio") || fmt.contains("mp3") -> {
+            isAudioReq -> {
+                request.addOption("-f", "bestaudio/best")
                 request.addOption("-x")
                 request.addOption("--audio-format", "mp3")
+                request.addOption("--audio-quality", "0")
             }
             fmt.contains("1080") -> {
                 request.addOption("-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/bestvideo[height<=1080]+bestaudio/best[height<=1080]/best")
@@ -1057,6 +1218,7 @@ class MainActivity : Activity() {
                 val pctStr = String.format(Locale.US, "%.1f", pct)
                 val speed = Regex("""([0-9.]+[KMG]i?B/s)""").find(line)?.groupValues?.get(1) ?: ""
                 val status = when {
+                    line.contains("ExtractAudio", ignoreCase = true) -> "Converting to MP3..."
                     line.contains("Merger", ignoreCase = true) || line.contains("ffmpeg", ignoreCase = true) -> "Merging..."
                     progress < 0f -> "Preparing..."
                     eta > 0 -> "ETA ${eta}s"
@@ -1075,25 +1237,32 @@ class MainActivity : Activity() {
                 extractedTitle = tryReadAndPushInfoJson(task.id, tempDir)
             }
 
-            val outputFile = tempDir.listFiles()
+            val candidates = tempDir.listFiles()
                 ?.filter {
                     it.isFile &&
                         !it.name.endsWith(".info.json") &&
                         !it.name.endsWith(".part") &&
                         !it.name.endsWith(".ytdl") &&
                         !it.name.endsWith(".tmp")
-                }
-                ?.maxByOrNull { it.length() }
+                }.orEmpty()
+
+            val outputFile = if (isAudioReq) {
+                candidates.firstOrNull { it.extension.equals("mp3", ignoreCase = true) }
+                    ?: candidates.maxByOrNull { it.length() }
+            } else {
+                candidates.maxByOrNull { it.length() }
+            }
 
             if (outputFile != null && outputFile.exists()) {
                 callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 100, '', 'Saving...')")
                 val sizeText = formatSize(outputFile.length())
                 val realTitle = extractedTitle
                     ?: if (isGenericPlaceholderTitle(task.title)) cleanDisplayTitle(outputFile.name) else task.title
-                val savedPath = saveToPublicDownloads(outputFile, task.customFilename)
+                val saved = saveToPublicMedia(outputFile, task.customFilename)
+                val playableUrl = buildPlayableMediaUrl(saved.path)
                 tempDir.deleteRecursively()
-                callJs("window.KuroBridge && window.KuroBridge.onDownloadComplete(${JSONObject.quote(task.id)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(sizeText)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(realTitle)})")
-                showToast("Saved to Downloads/KuroGet")
+                callJs("window.KuroBridge && window.KuroBridge.onDownloadComplete(${JSONObject.quote(task.id)}, ${JSONObject.quote(saved.path)}, ${JSONObject.quote(sizeText)}, ${JSONObject.quote(playableUrl)}, ${JSONObject.quote(realTitle)})")
+                showToast(saved.toastText)
                 return
             } else {
                 tempDir.deleteRecursively()
@@ -1114,7 +1283,7 @@ class MainActivity : Activity() {
             if (activeDownloads.get() > 0) activeDownloads.decrementAndGet()
         }
 
-        // Fast Snapchat Direct Fallback before heavy retries
+        // Fast Snapchat Direct Fallback
         if (isSnapchatUrl(targetUrl) && allowSniffer) {
             callJs("window.KuroBridge && window.KuroBridge.onDownloadProgress(${JSONObject.quote(task.id)}, 3, '', 'Extracting Snapchat...')")
             val snapMedia = extractSnapchatDirectMedia(targetUrl)
@@ -1140,10 +1309,11 @@ class MainActivity : Activity() {
                     if (file != null && file.exists()) {
                         val sizeText = formatSize(file.length())
                         val realTitle = snapMedia.pageTitle.takeIf { it.isNotBlank() } ?: "Snapchat Video"
-                        val savedPath = saveToPublicDownloads(file, task.customFilename)
+                        val saved = saveToPublicMedia(file, task.customFilename)
+                        val playableUrl = buildPlayableMediaUrl(saved.path)
                         snapDir.deleteRecursively()
-                        callJs("window.KuroBridge && window.KuroBridge.onDownloadComplete(${JSONObject.quote(task.id)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(sizeText)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(realTitle)})")
-                        showToast("Saved to Downloads/KuroGet")
+                        callJs("window.KuroBridge && window.KuroBridge.onDownloadComplete(${JSONObject.quote(task.id)}, ${JSONObject.quote(saved.path)}, ${JSONObject.quote(sizeText)}, ${JSONObject.quote(playableUrl)}, ${JSONObject.quote(realTitle)})")
+                        showToast(saved.toastText)
                         return
                     }
                 } finally {
@@ -1211,10 +1381,11 @@ class MainActivity : Activity() {
                             val sizeText = formatSize(file.length())
                             val realTitle = sniffed.pageTitle.takeIf { it.isNotBlank() }
                                 ?: cleanDisplayTitle(file.name)
-                            val savedPath = saveToPublicDownloads(file, task.customFilename)
+                            val saved = saveToPublicMedia(file, task.customFilename)
+                            val playableUrl = buildPlayableMediaUrl(saved.path)
                             sniffDir.deleteRecursively()
-                            callJs("window.KuroBridge && window.KuroBridge.onDownloadComplete(${JSONObject.quote(task.id)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(sizeText)}, ${JSONObject.quote(savedPath)}, ${JSONObject.quote(realTitle)})")
-                            showToast("Saved to Downloads/KuroGet")
+                            callJs("window.KuroBridge && window.KuroBridge.onDownloadComplete(${JSONObject.quote(task.id)}, ${JSONObject.quote(saved.path)}, ${JSONObject.quote(sizeText)}, ${JSONObject.quote(playableUrl)}, ${JSONObject.quote(realTitle)})")
+                            showToast(saved.toastText)
                             return
                         }
                     } finally {
@@ -1414,6 +1585,13 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun getLocalMediaUri(filePath: String?): String {
+            val path = filePath?.trim().orEmpty()
+            if (path.isEmpty()) return ""
+            return buildPlayableMediaUrl(path)
+        }
+
+        @JavascriptInterface
         fun openFile(filePath: String?) {
             val path = filePath ?: return
             runOnUiThread {
@@ -1450,9 +1628,18 @@ class MainActivity : Activity() {
         fun openFolder(filePath: String?) {
             runOnUiThread {
                 try {
-                    val intent = Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)
+                    val isGallery = filePath != null && (filePath.contains("/video/") || filePath.contains("/images/"))
+                    val intent = if (isGallery) {
+                        Intent(Intent.ACTION_VIEW, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
+                    } else {
+                        Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)
+                    }
                     startActivity(intent)
                 } catch (_: Throwable) {
+                    try {
+                        startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS))
+                    } catch (_: Throwable) {
+                    }
                 }
             }
         }
