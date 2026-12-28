@@ -154,6 +154,10 @@ function loadKuroGetCore() {
       shouldShowHomeTip: (s: Record<string, unknown>, activeCount?: number, hasOverlay?: boolean) => boolean;
       getSfxProfile: (type: string) => { gain: number; notes: Array<{ fromHz: number; toHz: number; startMs: number; durationMs: number }> } | null;
       shouldPlaySfx: (s: Record<string, unknown>, type: string) => boolean;
+      getMediaActionDescriptor: (
+        item: { id?: string; mediaType?: string; format?: string },
+        playerState?: { activeId?: string | null; isPlaying?: boolean; progressById?: Record<string, number> }
+      ) => { mode: string; label: string; icon: string };
       STORAGE_KEY: string;
     },
     bridge: mockWindow.KuroBridge as Record<string, (...args: unknown[]) => void>,
@@ -593,5 +597,25 @@ test('Auto-Batch Queue helpers merge, deduplicate, cap, and remove links cleanly
   const removed = core.removeAutoBatchLink(r3.queue, r2.queue[1].cleanUrl);
   assert.equal(removed.length, 2);
   assert.ok(removed.every((item: { cleanUrl: string }) => item.cleanUrl !== r2.queue[1].cleanUrl));
+
+  assert.equal(core.getMediaActionDescriptor({ id: 'a1', mediaType: 'audio' }, { activeId: null, isPlaying: false, progressById: {} }).label, 'Play');
+  assert.deepEqual(
+    { ...core.getMediaActionDescriptor({ id: 'a1', mediaType: 'audio' }, { activeId: 'a1', isPlaying: true, progressById: { a1: 0.25 } }) },
+    { mode: 'pause', label: 'Pause', icon: 'pause' }
+  );
+  assert.deepEqual(
+    { ...core.getMediaActionDescriptor({ id: 'a1', mediaType: 'audio' }, { activeId: 'a1', isPlaying: false, progressById: { a1: 0.42 } }) },
+    { mode: 'resume', label: 'Resume', icon: 'play' }
+  );
+  assert.equal(
+    core.getMediaActionDescriptor({ id: 'a1', mediaType: 'audio' }, { activeId: 'a1', isPlaying: false, progressById: { a1: 0 } }).label,
+    'Play'
+  );
+  assert.equal(
+    core.getMediaActionDescriptor({ id: 'a2', mediaType: 'audio' }, { activeId: 'a1', isPlaying: true, progressById: { a1: 0.4 } }).label,
+    'Play'
+  );
+  assert.equal(core.getMediaActionDescriptor({ id: 'v1', mediaType: 'video' }, {}).label, 'Play');
+  assert.equal(core.getMediaActionDescriptor({ id: 'i1', mediaType: 'image' }, {}).label, 'Open Image');
 });
 

@@ -248,8 +248,13 @@ class MainActivity : Activity() {
                 totalLen = if (afd.length >= 0) afd.length else afd.parcelFileDescriptor.statSize
                 stream = afd.createInputStream()
             } else {
-                val file = File(rawUri)
-                if (!file.exists()) return null
+                val cleanPath = if (rawUri.startsWith("file://")) {
+                    Uri.parse(rawUri).path ?: rawUri.removePrefix("file://")
+                } else {
+                    rawUri
+                }
+                val file = File(cleanPath)
+                if (!file.exists() || !file.canRead()) return null
                 val ext = file.extension.lowercase(Locale.US)
                 mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "audio/mpeg"
                 totalLen = file.length()
@@ -1588,31 +1593,67 @@ class MainActivity : Activity() {
         fun getLocalMediaUri(filePath: String?): String {
             val path = filePath?.trim().orEmpty()
             if (path.isEmpty()) return ""
-            return buildPlayableMediaUrl(path)
+            return try {
+                if (path.startsWith("content://")) {
+                    val uri = Uri.parse(path)
+                    val afd = contentResolver.openAssetFileDescriptor(uri, "r") ?: return ""
+                    afd.close()
+                    buildPlayableMediaUrl(path)
+                } else {
+                    val cleanPath = if (path.startsWith("file://")) {
+                        Uri.parse(path).path ?: path.removePrefix("file://")
+                    } else {
+                        path
+                    }
+                    val file = File(cleanPath)
+                    if (file.exists() && file.canRead()) buildPlayableMediaUrl(cleanPath) else ""
+                }
+            } catch (_: Throwable) {
+                ""
+            }
         }
 
         @JavascriptInterface
         fun openFile(filePath: String?) {
-            val path = filePath ?: return
+            val path = filePath?.trim().orEmpty()
+            if (path.isEmpty()) return
             runOnUiThread {
                 try {
-                    val uri = Uri.parse(path)
+                    val uri = when {
+                        path.startsWith("content://") -> Uri.parse(path)
+                        path.startsWith("file://") -> Uri.parse(path)
+                        path.startsWith("/") -> Uri.fromFile(File(path))
+                        else -> {
+                            showToast("File location unavailable")
+                            return@runOnUiThread
+                        }
+                    }
                     val intent = Intent(Intent.ACTION_VIEW).apply {
                         setDataAndType(uri, contentResolver.getType(uri) ?: "*/*")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     startActivity(Intent.createChooser(intent, "Open with"))
                 } catch (_: Throwable) {
+                    showToast("No app found to open this file")
                 }
             }
         }
 
         @JavascriptInterface
         fun shareFile(filePath: String?) {
-            val path = filePath ?: return
+            val path = filePath?.trim().orEmpty()
+            if (path.isEmpty()) return
             runOnUiThread {
                 try {
-                    val uri = Uri.parse(path)
+                    val uri = when {
+                        path.startsWith("content://") -> Uri.parse(path)
+                        path.startsWith("file://") -> Uri.parse(path)
+                        path.startsWith("/") -> Uri.fromFile(File(path))
+                        else -> {
+                            showToast("File location unavailable")
+                            return@runOnUiThread
+                        }
+                    }
                     val intent = Intent(Intent.ACTION_SEND).apply {
                         type = contentResolver.getType(uri) ?: "*/*"
                         putExtra(Intent.EXTRA_STREAM, uri)
@@ -1620,6 +1661,7 @@ class MainActivity : Activity() {
                     }
                     startActivity(Intent.createChooser(intent, "Share media"))
                 } catch (_: Throwable) {
+                    showToast("Unable to share this file")
                 }
             }
         }
