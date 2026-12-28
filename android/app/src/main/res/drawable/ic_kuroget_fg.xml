@@ -1,41 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-
-    <path
-        android:pathData="M54,26 a28,28 0 1,0 0,56 a28,28 0 1,0 0,-56 Z"
-        android:strokeWidth="4.5"
-        android:strokeColor="#3800E5FF" />
-
-    <path
-        android:fillColor="#040608"
-        android:pathData="M54,29 a25,25 0 1,0 0,50 a25,25 0 1,0 0,-50 Z"
-        android:strokeWidth="2.8"
-        android:strokeColor="#00E5FF" />
-
-    <path
-        android:fillColor="#24FFFFFF"
-        android:pathData="M34,46 C38,34 46,31 54,31 C62,31 70,34 74,46 C68,41 61,39 54,39 C47,39 40,41 34,46 Z" />
-
-    <path
-        android:pathData="M54,41 L54,59"
-        android:strokeWidth="3.6"
-        android:strokeColor="#F8FAFC"
-        android:strokeLineCap="round" />
-
-    <path
-        android:pathData="M46,52 L54,60.5 L62,52"
-        android:strokeWidth="3.6"
-        android:strokeColor="#00E5FF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-
-    <path
-        android:pathData="M44,66.5 L64,66.5"
-        android:strokeWidth="3.4"
-        android:strokeColor="#F8FAFC"
-        android:strokeLineCap="round" />
-</vector>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_kuroget_logo"
+    android:insetLeft="18dp"
+    android:insetTop="18dp"
+    android:insetRight="18dp"
+    android:insetBottom="18dp" />
