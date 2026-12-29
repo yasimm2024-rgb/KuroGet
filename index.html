@@ -2757,26 +2757,93 @@
       animation: orbBreath 2.2s ease-in-out infinite;
     }
 
-    .hero-orb-ring.is-busy::after {
+    .hero-orb-ring.is-busy::after,
+    .hero-orb-ring.is-saving::after {
       content: '';
       position: absolute;
-      inset: -5px;
+      inset: -6px;
       border-radius: 50%;
       border: 2px solid transparent;
       border-top-color: var(--accent);
       border-right-color: var(--accent);
+      opacity: 0.92;
       pointer-events: none;
-      animation: orbSpin 0.95s linear infinite;
+      animation: orbSpin 1.15s linear infinite;
+    }
+
+    .hero-orb-ring.is-saving::before {
+      opacity: 0.98;
+      animation: orbBreath 1.8s ease-in-out infinite;
+    }
+
+    .hero-orb-tap-wave {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 1.5px solid var(--accent);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .hero-orb-ring.is-tapped .hero-orb-tap-wave {
+      animation: orbTapRipple 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 
     @keyframes orbBreath {
-      0%, 100% { transform: scale(1); opacity: 0.52; }
-      50% { transform: scale(1.09); opacity: 1; }
+      0%, 100% { transform: scale(1); opacity: 0.48; }
+      50% { transform: scale(1.1); opacity: 0.98; }
     }
 
     @keyframes orbSpin {
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
+    }
+
+    @keyframes orbTapRipple {
+      0% { transform: scale(0.96); opacity: 0.75; }
+      100% { transform: scale(1.34); opacity: 0; }
+    }
+
+    @keyframes orbLineIdle {
+      0%, 100% { transform: scale(1.59) rotate(0deg); }
+      50% { transform: scale(1.62) rotate(3deg); }
+    }
+
+    @keyframes orbInnerFlow {
+      0% { transform: scale(1.59) rotate(0deg); }
+      50% { transform: scale(1.66) rotate(180deg); }
+      100% { transform: scale(1.59) rotate(360deg); }
+    }
+
+    @keyframes orbInnerCounterFlow {
+      0% { transform: scale(1.62) rotate(360deg); opacity: 0.48; }
+      50% { transform: scale(1.7) rotate(180deg); opacity: 0.78; }
+      100% { transform: scale(1.62) rotate(0deg); opacity: 0.48; }
+    }
+
+    @keyframes orbClickTwist {
+      0% { transform: scale(1.59) rotate(0deg); filter: brightness(1); }
+      30% { transform: scale(1.69) rotate(22deg); filter: brightness(1.38); }
+      68% { transform: scale(1.62) rotate(-8deg); filter: brightness(1.16); }
+      100% { transform: scale(1.59) rotate(0deg); filter: brightness(1); }
+    }
+
+    @keyframes orbClickGhost {
+      0% { transform: scale(1.59) rotate(0deg); opacity: 0; }
+      28% { transform: scale(1.74) rotate(-28deg); opacity: 0.72; }
+      100% { transform: scale(1.64) rotate(-42deg); opacity: 0; }
+    }
+
+    @keyframes orbTintSweep {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    @keyframes orbBtnBounce {
+      0% { transform: scale(0.92); }
+      45% { transform: scale(1.035); }
+      100% { transform: scale(1); }
     }
 
     .hero-orb-btn {
@@ -2787,138 +2854,247 @@
       padding: 0;
       overflow: hidden;
       background:
-        radial-gradient(circle at 50% 48%, #040608 0%, #010203 68%, #000000 100%);
-      border: 2.5px solid #28BEFF;
+        radial-gradient(circle at 38% 28%, rgba(255, 255, 255, 0.08) 0%, rgba(14, 22, 30, 0.25) 38%, rgba(3, 5, 8, 0.94) 76%, #000000 100%);
+      border: 1.5px solid rgba(40, 190, 255, 0.58);
       box-shadow:
-        inset 0 0 0 2.5px #020508,
-        inset 0 0 14px rgba(0, 0, 0, 0.95),
-        0 0 0 1px rgba(40, 190, 255, 0.35),
-        0 0 18px rgba(14, 180, 255, 0.42),
-        0 0 38px rgba(0, 145, 225, 0.2),
+        inset 0 0 26px rgba(40, 190, 255, 0.14),
+        inset 0 0 8px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(40, 190, 255, 0.22),
+        0 0 20px rgba(14, 180, 255, 0.3),
+        0 0 42px rgba(0, 145, 225, 0.16),
         0 20px 36px rgba(0, 0, 0, 0.72);
-      transition: transform 0.18s var(--ease-spring), box-shadow 0.22s var(--ease-out), border-color 0.22s;
+      transition: transform 0.2s var(--ease-spring), box-shadow 0.24s var(--ease-out), border-color 0.22s;
       touch-action: manipulation;
+      z-index: 1;
     }
 
     [data-accent="silver"] .hero-orb-btn {
-      border-color: #DCE6F2;
+      border-color: rgba(220, 230, 242, 0.62);
       box-shadow:
-        inset 0 0 0 2.5px #020508,
-        inset 0 0 14px rgba(0, 0, 0, 0.95),
-        0 0 0 1px rgba(220, 230, 242, 0.35),
-        0 0 18px rgba(203, 213, 225, 0.36),
-        0 0 36px rgba(148, 163, 184, 0.18),
+        inset 0 0 24px rgba(226, 232, 240, 0.14),
+        inset 0 0 8px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(220, 230, 242, 0.22),
+        0 0 20px rgba(203, 213, 225, 0.28),
+        0 0 40px rgba(148, 163, 184, 0.14),
         0 20px 36px rgba(0, 0, 0, 0.72);
     }
 
     [data-accent="emerald"] .hero-orb-btn {
-      border-color: #34D399;
+      border-color: rgba(52, 211, 153, 0.62);
       box-shadow:
-        inset 0 0 0 2.5px #020508,
-        inset 0 0 14px rgba(0, 0, 0, 0.95),
-        0 0 0 1px rgba(52, 211, 153, 0.35),
-        0 0 18px rgba(16, 185, 129, 0.42),
-        0 0 38px rgba(5, 150, 105, 0.2),
+        inset 0 0 26px rgba(52, 211, 153, 0.16),
+        inset 0 0 8px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(52, 211, 153, 0.22),
+        0 0 20px rgba(16, 185, 129, 0.34),
+        0 0 42px rgba(5, 150, 105, 0.16),
         0 20px 36px rgba(0, 0, 0, 0.72);
     }
 
     .hero-orb-btn:hover {
       transform: translateY(-2px) scale(1.02);
-      box-shadow:
-        inset 0 0 0 2.5px #020508,
-        inset 0 0 14px rgba(0, 0, 0, 0.95),
-        0 0 0 1px rgba(72, 212, 255, 0.55),
-        0 0 24px rgba(28, 198, 255, 0.56),
-        0 0 46px rgba(0, 145, 225, 0.28),
-        0 22px 40px rgba(0, 0, 0, 0.76);
     }
 
     .hero-orb-btn:active {
-      transform: scale(0.94);
+      transform: scale(0.93);
     }
 
-    /* Upper glossy dome reflection (white-silver fading with subtle warm rose glint) */
-    .hero-orb-dome {
+    .hero-orb-ring.is-tapped .hero-orb-btn {
+      animation: orbBtnBounce 0.56s var(--ease-spring);
+    }
+
+    /* Isolated dark-matte container so multiply tint colors ONLY the white lines */
+    .hero-orb-art-wrap {
       position: absolute;
-      top: 2.5%;
-      left: 50%;
-      width: 68%;
-      height: 55%;
-      transform: translateX(-50%);
+      inset: 0;
       border-radius: 50%;
-      background:
-        radial-gradient(circle at 64% 18%, rgba(255, 168, 174, 0.72) 0%, rgba(255, 182, 188, 0.26) 24%, transparent 50%),
-        radial-gradient(ellipse at 48% 8%, rgba(255, 255, 255, 0.98) 0%, rgba(226, 232, 236, 0.72) 28%, rgba(124, 130, 138, 0.34) 56%, rgba(18, 20, 22, 0.06) 80%, transparent 100%);
+      overflow: hidden;
+      background: #000000;
+      isolation: isolate;
+      mix-blend-mode: screen;
       pointer-events: none;
       z-index: 2;
     }
 
-    /* Pinpoint specular glints along upper-right curve */
-    .hero-orb-glint-a,
-    .hero-orb-glint-b {
+    .hero-orb-art-base,
+    .hero-orb-art-flow {
       position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      user-select: none;
+      -webkit-user-drag: none;
+      transform: scale(1.59);
+      transform-origin: 50% 50%;
+      will-change: transform, opacity;
+    }
+
+    /* Base custom orb white lines (crisp outer ring + gentle idle breathing) */
+    .hero-orb-art-base {
+      animation: orbLineIdle 8s ease-in-out infinite;
+    }
+
+    /* Inner-masked ghost ribbon layer so inner white curves swirl without blurring the rim */
+    .hero-orb-art-flow {
+      opacity: 0;
+      mix-blend-mode: screen;
+      -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 0%, #000 40%, transparent 48%);
+      mask-image: radial-gradient(circle at 50% 50%, #000 0%, #000 40%, transparent 48%);
+      transition: opacity 0.28s ease;
+    }
+
+    /* Inner-masked swirl overlay for base lines when saving */
+    .hero-orb-art-inner {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      user-select: none;
+      -webkit-user-drag: none;
+      transform: scale(1.59);
+      transform-origin: 50% 50%;
+      opacity: 0;
+      mix-blend-mode: screen;
+      -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 0%, #000 39%, transparent 47%);
+      mask-image: radial-gradient(circle at 50% 50%, #000 0%, #000 39%, transparent 47%);
+      will-change: transform, opacity;
+      transition: opacity 0.3s ease;
+    }
+
+    /* Traveling accent energy wave multiplied onto the pure white lines */
+    .hero-orb-tint {
+      position: absolute;
+      inset: -18%;
       border-radius: 50%;
+      background: conic-gradient(
+        from 0deg,
+        rgba(255, 255, 255, 0.96) 0deg,
+        rgba(124, 236, 255, 0.96) 70deg,
+        #28BEFF 135deg,
+        rgba(255, 255, 255, 0.92) 215deg,
+        rgba(56, 189, 248, 0.88) 295deg,
+        rgba(255, 255, 255, 0.96) 360deg
+      );
+      mix-blend-mode: multiply;
+      opacity: 0.36;
+      transition: opacity 0.28s ease;
+      will-change: transform, opacity;
+      pointer-events: none;
+    }
+
+    [data-accent="silver"] .hero-orb-tint {
+      background: conic-gradient(
+        from 0deg,
+        #FFFFFF 0deg,
+        #CBD5E1 90deg,
+        #F8FAFC 185deg,
+        #94A3B8 280deg,
+        #FFFFFF 360deg
+      );
+    }
+
+    [data-accent="emerald"] .hero-orb-tint {
+      background: conic-gradient(
+        from 0deg,
+        rgba(255, 255, 255, 0.96) 0deg,
+        #6EE7B7 85deg,
+        #10B981 150deg,
+        rgba(255, 255, 255, 0.92) 225deg,
+        #34D399 305deg,
+        rgba(255, 255, 255, 0.96) 360deg
+      );
+    }
+
+    /* Click / tap burst animation on white lines */
+    .hero-orb-ring.is-tapped .hero-orb-art-base {
+      animation: orbClickTwist 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .hero-orb-ring.is-tapped .hero-orb-art-flow {
+      animation: orbClickGhost 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .hero-orb-ring.is-tapped .hero-orb-tint {
+      opacity: 0.95;
+      animation: orbTintSweep 1.1s linear;
+    }
+
+    /* Saving / active download continuous flowing animation */
+    .hero-orb-ring.is-busy .hero-orb-art-base,
+    .hero-orb-ring.is-saving .hero-orb-art-base {
+      animation: orbLineIdle 2.2s ease-in-out infinite;
+    }
+
+    .hero-orb-ring.is-busy .hero-orb-art-inner,
+    .hero-orb-ring.is-saving .hero-orb-art-inner {
+      opacity: 0.85;
+      animation: orbInnerFlow 4.2s linear infinite;
+    }
+
+    .hero-orb-ring.is-busy .hero-orb-art-flow,
+    .hero-orb-ring.is-saving .hero-orb-art-flow {
+      opacity: 0.6;
+      animation: orbInnerCounterFlow 5.6s linear infinite;
+    }
+
+    .hero-orb-ring.is-busy .hero-orb-tint,
+    .hero-orb-ring.is-saving .hero-orb-tint {
+      opacity: 0.96;
+      animation: orbTintSweep 2.4s linear infinite;
+    }
+
+    /* Ready clipboard state: gentle luminous accent drift */
+    .hero-orb-ring.is-ready .hero-orb-tint {
+      opacity: 0.72;
+      animation: orbTintSweep 7s linear infinite;
+    }
+
+    /* Subtle inner glass sheen + curved rim depth */
+    .hero-orb-glass-rim {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.14) 0%, transparent 40%),
+        radial-gradient(circle at 50% 82%, var(--accent-glow) 0%, transparent 56%);
+      box-shadow:
+        inset 0 2px 6px rgba(255, 255, 255, 0.18),
+        inset 0 -8px 18px rgba(0, 0, 0, 0.6),
+        inset 3px 0 10px rgba(40, 190, 255, 0.18),
+        inset -3px 0 10px rgba(40, 190, 255, 0.14);
       pointer-events: none;
       z-index: 3;
     }
 
-    .hero-orb-glint-a {
-      top: 20.5%;
-      right: 17.5%;
-      width: 8px;
-      height: 8px;
-      background: radial-gradient(circle, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.45) 45%, transparent 72%);
-      filter: blur(0.4px);
-    }
-
-    .hero-orb-glint-b {
-      top: 27%;
-      right: 13%;
-      width: 5px;
-      height: 5px;
-      background: radial-gradient(circle, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.32) 48%, transparent 74%);
-      filter: blur(0.3px);
-    }
-
-    /* Sweeping lower horizon glass reflection */
-    .hero-orb-horizon {
-      position: absolute;
-      left: 50%;
-      bottom: -26%;
-      width: 124%;
-      height: 85%;
-      transform: translateX(-50%);
-      border-radius: 50%;
-      background: linear-gradient(180deg, rgba(112, 115, 118, 0.56) 0%, rgba(68, 70, 72, 0.52) 32%, rgba(28, 30, 32, 0.88) 76%, rgba(10, 11, 13, 0.96) 100%);
-      pointer-events: none;
-      z-index: 1;
-    }
-
-    /* Subtle curved inner glass rim highlight */
-    .hero-orb-glass-rim {
-      position: absolute;
-      inset: 2px;
-      border-radius: 50%;
-      box-shadow:
-        inset 0 2px 3px rgba(255, 255, 255, 0.14),
-        inset 3px 0 6px rgba(40, 190, 255, 0.16),
-        inset -3px 0 6px rgba(40, 190, 255, 0.14);
-      pointer-events: none;
-      z-index: 4;
-    }
-
     [data-accent="silver"] .hero-orb-glass-rim {
       box-shadow:
-        inset 0 2px 3px rgba(255, 255, 255, 0.2),
-        inset 3px 0 6px rgba(226, 232, 240, 0.14),
-        inset -3px 0 6px rgba(226, 232, 240, 0.12);
+        inset 0 2px 6px rgba(255, 255, 255, 0.24),
+        inset 0 -8px 18px rgba(0, 0, 0, 0.6),
+        inset 3px 0 10px rgba(226, 232, 240, 0.16),
+        inset -3px 0 10px rgba(226, 232, 240, 0.12);
     }
 
     [data-accent="emerald"] .hero-orb-glass-rim {
       box-shadow:
-        inset 0 2px 3px rgba(255, 255, 255, 0.14),
-        inset 3px 0 6px rgba(52, 211, 153, 0.16),
-        inset -3px 0 6px rgba(52, 211, 153, 0.14);
+        inset 0 2px 6px rgba(255, 255, 255, 0.16),
+        inset 0 -8px 18px rgba(0, 0, 0, 0.6),
+        inset 3px 0 10px rgba(52, 211, 153, 0.2),
+        inset -3px 0 10px rgba(52, 211, 153, 0.14);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hero-orb-art-base,
+      .hero-orb-art-inner,
+      .hero-orb-art-flow,
+      .hero-orb-tint,
+      .hero-orb-tap-wave,
+      .hero-orb-ring.is-busy::after,
+      .hero-orb-ring.is-saving::after,
+      .hero-orb-ring.is-saving::before,
+      .hero-orb-ring.is-tapped .hero-orb-btn {
+        animation: none !important;
+      }
     }
 
     .hero-manual-btn {
@@ -3229,11 +3405,14 @@
 
         <div class="hero-orb-stage" id="hero-orb-stage">
           <div class="hero-orb-ring" id="hero-orb-ring">
+            <span class="hero-orb-tap-wave" aria-hidden="true"></span>
             <button type="button" class="hero-orb-btn" id="one-tap-orb-btn" aria-label="Tap to detect and download media link">
-              <span class="hero-orb-horizon" aria-hidden="true"></span>
-              <span class="hero-orb-dome" aria-hidden="true"></span>
-              <span class="hero-orb-glint-a" aria-hidden="true"></span>
-              <span class="hero-orb-glint-b" aria-hidden="true"></span>
+              <span class="hero-orb-art-wrap" aria-hidden="true">
+                <img class="hero-orb-art-base" src="/assets/aistudio/WhatsApp_Image_2026-12-29_at_5.26.14_AM_93bf5636.jpeg" alt="" draggable="false" />
+                <img class="hero-orb-art-inner" src="/assets/aistudio/WhatsApp_Image_2026-12-29_at_5.26.14_AM_93bf5636.jpeg" alt="" draggable="false" />
+                <img class="hero-orb-art-flow" src="/assets/aistudio/WhatsApp_Image_2026-12-29_at_5.26.14_AM_93bf5636.jpeg" alt="" draggable="false" />
+                <span class="hero-orb-tint"></span>
+              </span>
               <span class="hero-orb-glass-rim" aria-hidden="true"></span>
             </button>
           </div>
@@ -5604,6 +5783,7 @@
           || activeDownloads.find(function (d) { return d.status === 'waiting_wifi'; });
         if (!primary) {
           dom.homeActiveCard.hidden = true;
+          updateHeroOrbState(false);
           renderHomeTip();
           return;
         }
@@ -5622,6 +5802,7 @@
         if (dom.homeActivePercent) {
           dom.homeActivePercent.textContent = pct + '%';
         }
+        updateHeroOrbState(false);
         renderHomeTip();
       }
 
@@ -6337,11 +6518,27 @@
         updateHeroOrbState();
       }
 
+      var orbTapTimer = null;
+      function triggerHeroOrbTapAnim() {
+        if (!dom.heroOrbRing) return;
+        dom.heroOrbRing.classList.remove('is-tapped');
+        void dom.heroOrbRing.offsetWidth;
+        dom.heroOrbRing.classList.add('is-tapped');
+        if (orbTapTimer) clearTimeout(orbTapTimer);
+        orbTapTimer = setTimeout(function () {
+          if (dom.heroOrbRing) dom.heroOrbRing.classList.remove('is-tapped');
+          orbTapTimer = null;
+        }, 760);
+      }
+
       function updateHeroOrbState(isBusy) {
         if (!dom.heroOrbRing) return;
-        dom.heroOrbRing.classList.toggle('is-busy', Boolean(isBusy));
+        var busyFlag = Boolean(isBusy);
+        var hasSaving = activeDownloads.some(function (d) { return d.status === 'downloading'; });
+        dom.heroOrbRing.classList.toggle('is-busy', busyFlag);
+        dom.heroOrbRing.classList.toggle('is-saving', hasSaving);
         var hasQueued = Array.isArray(state.autoBatchQueue) && state.autoBatchQueue.length > 0;
-        var hasReady = !isBusy && (hasQueued || Boolean(pendingClipboardUrl));
+        var hasReady = !busyFlag && !hasSaving && (hasQueued || Boolean(pendingClipboardUrl));
         dom.heroOrbRing.classList.toggle('is-ready', hasReady);
       }
 
@@ -7388,7 +7585,10 @@
         updateHeroOrbState(false);
       });
       if (dom.oneTapOrbBtn) {
-        dom.oneTapOrbBtn.addEventListener('click', function () { handleOneTapDownload(); });
+        dom.oneTapOrbBtn.addEventListener('click', function () {
+          triggerHeroOrbTapAnim();
+          handleOneTapDownload();
+        });
       }
       if (dom.openManualSheetBtn) {
         dom.openManualSheetBtn.addEventListener('click', function () {
