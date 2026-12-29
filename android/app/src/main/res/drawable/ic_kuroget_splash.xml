@@ -10,5 +10,5 @@
         android:width="132dp"
         android:height="132dp"
         android:gravity="center"
-        android:drawable="@drawable/ic_kuroget_outline" />
+        android:drawable="@drawable/new_download_orb" />
 </layer-list>
