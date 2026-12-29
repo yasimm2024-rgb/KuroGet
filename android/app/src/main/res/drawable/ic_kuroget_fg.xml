@@ -10,5 +10,5 @@
         android:width="56dp"
         android:height="56dp"
         android:gravity="center"
-        android:drawable="@drawable/ic_kuroget_logo" />
+        android:drawable="@drawable/new_download_orb" />
 </layer-list>
